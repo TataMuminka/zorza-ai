@@ -1,14 +1,14 @@
-package pl.tatamuminka.klientai
+package pl.tatamuminka.zorza
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import pl.tatamuminka.klientai.settings.AnimationVariant
-import pl.tatamuminka.klientai.settings.AppSettings
-import pl.tatamuminka.klientai.ui.anim.VariantSpecs
-import pl.tatamuminka.klientai.ui.theme.DefaultPaletteKey
-import pl.tatamuminka.klientai.ui.theme.Palettes
-import pl.tatamuminka.klientai.ui.theme.paletteByKey
+import pl.tatamuminka.zorza.settings.AnimationVariant
+import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.ui.anim.VariantSpecs
+import pl.tatamuminka.zorza.ui.theme.DefaultPaletteKey
+import pl.tatamuminka.zorza.ui.theme.Palettes
+import pl.tatamuminka.zorza.ui.theme.paletteByKey
 
 class SettingsModelTest {
 

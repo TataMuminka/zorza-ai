@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Klient AI</string>
+    <string name="app_name">Zorza AI</string>
 
     <string name="new_chat">Nowa rozmowa</string>
     <string name="chat_title_demo">Porównanie sortowania</string>

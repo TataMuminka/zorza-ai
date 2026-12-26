@@ -1,4 +1,4 @@
-package pl.tatamuminka.klientai.ui.theme
+package pl.tatamuminka.zorza.ui.theme
 
 import android.app.Activity
 import android.os.Build
@@ -18,11 +18,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import pl.tatamuminka.klientai.settings.AppSettings
-import pl.tatamuminka.klientai.settings.ThemeModePref
+import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.settings.ThemeModePref
 
 @Composable
-fun KlientAiTheme(settings: AppSettings, content: @Composable () -> Unit) {
+fun ZorzaTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val dark = when (settings.themeMode) {
         ThemeModePref.SYSTEM -> isSystemInDarkTheme()
         ThemeModePref.LIGHT -> false

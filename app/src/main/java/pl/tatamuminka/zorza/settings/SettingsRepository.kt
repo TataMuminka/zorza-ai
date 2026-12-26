@@ -1,4 +1,4 @@
-package pl.tatamuminka.klientai.settings
+package pl.tatamuminka.zorza.settings
 
 import android.content.Context
 import androidx.datastore.core.DataStore

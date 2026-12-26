@@ -1,4 +1,4 @@
-package pl.tatamuminka.klientai.ui.home
+package pl.tatamuminka.zorza.ui.home
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
@@ -10,8 +10,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.delay
-import pl.tatamuminka.klientai.settings.AppSettings
-import pl.tatamuminka.klientai.ui.anim.variantSpec
+import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.ui.anim.variantSpec
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin

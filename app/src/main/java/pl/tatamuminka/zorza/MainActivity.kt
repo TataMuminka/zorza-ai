@@ -1,4 +1,4 @@
-package pl.tatamuminka.klientai
+package pl.tatamuminka.zorza
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,11 +21,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import pl.tatamuminka.klientai.settings.AppSettings
-import pl.tatamuminka.klientai.settings.SettingsRepository
-import pl.tatamuminka.klientai.ui.home.HomeScreen
-import pl.tatamuminka.klientai.ui.settings.SettingsScreen
-import pl.tatamuminka.klientai.ui.theme.KlientAiTheme
+import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.settings.SettingsRepository
+import pl.tatamuminka.zorza.ui.home.HomeScreen
+import pl.tatamuminka.zorza.ui.settings.SettingsScreen
+import pl.tatamuminka.zorza.ui.theme.ZorzaTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
             val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             var showSettings by rememberSaveable { mutableStateOf(false) }
 
-            KlientAiTheme(settings) {
+            ZorzaTheme(settings) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,

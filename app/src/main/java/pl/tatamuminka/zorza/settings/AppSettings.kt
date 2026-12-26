@@ -1,4 +1,4 @@
-package pl.tatamuminka.klientai.settings
+package pl.tatamuminka.zorza.settings
 
 enum class ThemeModePref { SYSTEM, LIGHT, DARK }
 

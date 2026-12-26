@@ -1,4 +1,4 @@
-package pl.tatamuminka.klientai.ui.home
+package pl.tatamuminka.zorza.ui.home
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -21,9 +21,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import pl.tatamuminka.klientai.settings.AnimationVariant
-import pl.tatamuminka.klientai.settings.AppSettings
-import pl.tatamuminka.klientai.ui.anim.variantSpec
+import pl.tatamuminka.zorza.settings.AnimationVariant
+import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.ui.anim.variantSpec
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin

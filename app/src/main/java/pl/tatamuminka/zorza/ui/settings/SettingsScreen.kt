@@ -1,4 +1,4 @@
-package pl.tatamuminka.klientai.ui.settings
+package pl.tatamuminka.zorza.ui.settings
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -49,12 +49,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import pl.tatamuminka.klientai.R
-import pl.tatamuminka.klientai.settings.AnimationVariant
-import pl.tatamuminka.klientai.settings.AppSettings
-import pl.tatamuminka.klientai.settings.ThemeModePref
-import pl.tatamuminka.klientai.ui.theme.Palette
-import pl.tatamuminka.klientai.ui.theme.Palettes
+import pl.tatamuminka.zorza.R
+import pl.tatamuminka.zorza.settings.AnimationVariant
+import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.settings.ThemeModePref
+import pl.tatamuminka.zorza.ui.theme.Palette
+import pl.tatamuminka.zorza.ui.theme.Palettes
 import java.util.Locale
 import kotlin.math.roundToInt
 

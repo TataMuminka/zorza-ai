@@ -1,4 +1,4 @@
-# Klient AI
+# Zorza AI
 
 Prywatny, lokalny klient modeli AI na Androida (Kotlin + Jetpack Compose).
 Bez konta, bez telemetrii, bez usług Google — docelowo z modelami GGUF uruchamianymi na telefonie przez llama.cpp.
@@ -21,14 +21,14 @@ Bez konta, bez telemetrii, bez usług Google — docelowo z modelami GGUF urucha
 ```bash
 ./gradlew assembleDebug            # APK debug w app/build/outputs/apk/debug/
 ./gradlew testDebugUnitTest        # testy jednostkowe
-./gradlew exportUniversalApk       # APK/KlientAI-<wersja>-universal.apk (jeden APK, bez podziału na ABI)
+./gradlew exportUniversalApk       # APK/ZorzaAI-<wersja>-universal.apk (jeden APK, bez podziału na ABI)
 ```
 
 ## Wersjonowanie
 
 - Schemat: `MAJOR.MINOR` (np. `0.1`, `0.2`, `1.0`).
 - Duża aktualizacja — `MAJOR` + 1; mała aktualizacja — liczba po przecinku (`MINOR`) + 1.
-- `versionName` i `versionCode` są w `gradle.properties` (`klientai.versionName`, `klientai.versionCode`); `versionCode` musi rosnąć monotonicznie (wymóg F-Droid).
+- `versionName` i `versionCode` są w `gradle.properties` (`zorza.versionName`, `zorza.versionCode`); `versionCode` musi rosnąć monotonicznie (wymóg F-Droid).
 - Zmiany opisujemy w `CHANGELOG.md`.
 
 ## Dystrybucja

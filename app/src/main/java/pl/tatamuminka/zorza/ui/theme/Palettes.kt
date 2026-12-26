@@ -1,4 +1,4 @@
-package pl.tatamuminka.klientai.ui.theme
+package pl.tatamuminka.zorza.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

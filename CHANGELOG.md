@@ -8,4 +8,5 @@
 - Ustawienia wyglądu i animacji w DataStore.
 - Zasoby PL/EN z automatycznym wykrywaniem języka systemu.
 - Testy jednostkowe modelu ustawień, palet i wariantów ruchu.
+- Nazwa aplikacji: **Zorza AI**, pakiet `pl.tatamuminka.zorza`.
 - Licencja GPL-3.0-only; eksport uniwersalnego APK (`./gradlew exportUniversalApk`).

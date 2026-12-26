@@ -3,15 +3,15 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val appVersionName = providers.gradleProperty("klientai.versionName").getOrElse("0.1")
-val appVersionCode = providers.gradleProperty("klientai.versionCode").getOrElse("1").toInt()
+val appVersionName = providers.gradleProperty("zorza.versionName").getOrElse("0.1")
+val appVersionCode = providers.gradleProperty("zorza.versionCode").getOrElse("1").toInt()
 
 android {
-    namespace = "pl.tatamuminka.klientai"
+    namespace = "pl.tatamuminka.zorza"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "pl.tatamuminka.klientai"
+        applicationId = "pl.tatamuminka.zorza"
         minSdk = 26
         targetSdk = 36
         versionCode = appVersionCode
@@ -51,15 +51,15 @@ kotlin {
 
 /**
  * Copies the built debug APK as a versioned universal APK into <root>/APK,
- * e.g. APK/KlientAI-0.1-universal.apk.
+ * e.g. APK/ZorzaAI-0.1-universal.apk.
  */
 tasks.register<Copy>("exportUniversalApk") {
     group = "distribution"
-    description = "Exports the universal APK as APK/KlientAI-<version>-universal.apk"
+    description = "Exports the universal APK as APK/ZorzaAI-<version>-universal.apk"
     dependsOn("assembleDebug")
     from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
     into(rootProject.layout.projectDirectory.dir("APK"))
-    rename { "KlientAI-$appVersionName-universal.apk" }
+    rename { "ZorzaAI-$appVersionName-universal.apk" }
 }
 
 dependencies {

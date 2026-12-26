@@ -1,4 +1,4 @@
-package pl.tatamuminka.klientai.ui.home
+package pl.tatamuminka.zorza.ui.home
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -82,11 +82,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import pl.tatamuminka.klientai.R
-import pl.tatamuminka.klientai.settings.AppSettings
-import pl.tatamuminka.klientai.ui.anim.rememberMotionActive
-import pl.tatamuminka.klientai.ui.anim.rememberMotionTime
-import pl.tatamuminka.klientai.ui.anim.variantSpec
+import pl.tatamuminka.zorza.R
+import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.ui.anim.rememberMotionActive
+import pl.tatamuminka.zorza.ui.anim.rememberMotionTime
+import pl.tatamuminka.zorza.ui.anim.variantSpec
 import java.util.Locale
 import kotlin.math.sin
 

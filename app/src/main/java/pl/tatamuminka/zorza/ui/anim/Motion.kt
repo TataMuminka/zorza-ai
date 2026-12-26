@@ -1,4 +1,4 @@
-package pl.tatamuminka.klientai.ui.anim
+package pl.tatamuminka.zorza.ui.anim
 
 import android.animation.ValueAnimator
 import androidx.compose.runtime.Composable
@@ -10,7 +10,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import pl.tatamuminka.klientai.settings.AnimationVariant
+import pl.tatamuminka.zorza.settings.AnimationVariant
 
 data class VariantSpec(
     val blobCount: Int,
