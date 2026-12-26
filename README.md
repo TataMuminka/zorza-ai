@@ -37,7 +37,7 @@ Bez konta, bez telemetrii, bez usług Google — docelowo z modelami GGUF urucha
 
 ## Dystrybucja
 
-- Każda wersja to **jeden uniwersalny APK** (bez podziału na ABI), eksportowany do katalogu `APK/` (poza repozytorium).
+- Każda wersja to **jeden uniwersalny APK** (bez podziału na ABI), eksportowany do katalogu `APK/` w projekcie oraz dodatkowo kopiowany do `~/Pobrane` (katalog można zmienić: `-Pzorza.downloadsDir=...`).
 - Brak zależności własnościowych i usług Google — przygotowane pod przyszłą dystrybucję w F-Droid.
 
 ## Licencja

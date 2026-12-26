@@ -61,17 +61,35 @@ kotlin {
     }
 }
 
+/** Where the exported APK additionally lands (the user's Downloads folder). */
+val apkDownloadsDir = providers.gradleProperty("zorza.downloadsDir")
+    .getOrElse("${System.getProperty("user.home")}/Pobrane")
+
 /**
  * Copies the built debug APK as a versioned universal APK into <root>/APK,
- * e.g. APK/ZorzaAI-0.1-universal.apk.
+ * e.g. APK/ZorzaAI-0.2-universal.apk.
  */
-tasks.register<Copy>("exportUniversalApk") {
+val exportUniversalApk = tasks.register<Copy>("exportUniversalApk") {
     group = "distribution"
     description = "Exports the universal APK as APK/ZorzaAI-<version>-universal.apk"
     dependsOn("assembleDebug")
     from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
     into(rootProject.layout.projectDirectory.dir("APK"))
     rename { "ZorzaAI-$appVersionName-universal.apk" }
+}
+
+/** Every exported APK is also copied to ~/Pobrane (override: -Pzorza.downloadsDir=...). */
+val publishUniversalApk = tasks.register<Copy>("publishUniversalApk") {
+    group = "distribution"
+    description = "Copies ZorzaAI-<version>-universal.apk to $apkDownloadsDir"
+    dependsOn("assembleDebug")
+    from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+    into(apkDownloadsDir)
+    rename { "ZorzaAI-$appVersionName-universal.apk" }
+}
+
+tasks.named("exportUniversalApk") {
+    finalizedBy(publishUniversalApk)
 }
 
 dependencies {
