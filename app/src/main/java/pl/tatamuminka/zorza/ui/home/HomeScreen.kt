@@ -567,11 +567,17 @@ private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings, time
                 color = scheme.onSurfaceVariant,
             )
         }
-        when (msg.phase) {
-            AssistantPhase.Thinking -> Box(Modifier.padding(vertical = 2.dp)) {
-                MiniOrb(settings = settings, time = time)
+        if (msg.phase != AssistantPhase.Done) {
+            Box(Modifier.padding(vertical = 2.dp)) {
+                MiniOrb(
+                    settings = settings,
+                    time = time,
+                    speaking = msg.phase == AssistantPhase.Answering,
+                )
             }
-            AssistantPhase.Answering, AssistantPhase.Done -> ThinkingCollapsed(msg.thinkSecs)
+        }
+        if (msg.phase != AssistantPhase.Thinking) {
+            ThinkingCollapsed(msg.thinkSecs)
         }
         if (msg.text.isNotEmpty()) {
             MarkdownContent(

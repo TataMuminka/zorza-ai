@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7 — 2026-12-26
+
+- Nowa orba w stylu „płynnego bloba”: świecący, delikatnie morfujący się kształt (jasny cyjan w środku → błękit na brzegach, miękka poświata, refleks), zamiast poprzednich pierścieni i plam.
+- Mała orba nie znika po zakończeniu myślenia — zostaje przez cały czas pisania odpowiedzi w trybie „mówienia” (pulsowanie, falujące morfowanie i rozchodzące się pierścienie imitujące wypluwanie tekstu); chip „Myślenie (x s)” pojawia się pod nią.
+- Wersja 1.7, versionCode 17.
+
 ## 1.6 — 2026-12-26
 
 - Pasek kontekstu z opisem: po lewej „Kontekst: N” (użyte tokeny), po prawej „Zostało: M” (wolne tokeny) — między tytułem rozmowy a paskiem.

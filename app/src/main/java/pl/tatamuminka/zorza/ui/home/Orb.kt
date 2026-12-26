@@ -20,17 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import pl.tatamuminka.zorza.settings.AnimationVariant
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.ui.anim.variantSpec
 import kotlin.math.PI
@@ -39,9 +37,16 @@ import kotlin.math.sin
 
 private val TWO_PI = (2.0 * PI).toFloat()
 
+// Soft glowing "gooey" blob colours (light cyan core -> blue edge), like a liquid orb.
+private val BLOB_CORE = Color(0xFFEBF8FF)
+private val BLOB_LIGHT = Color(0xFF9BE3FF)
+private val BLOB_MID = Color(0xFF57B8FF)
+private val BLOB_EDGE = Color(0xFF2F7BFF)
+private val BLOB_GLOW = Color(0xFF3E8BFF)
+
 /**
- * Breathing orb for the empty chat state. Pulsing glow, rotating dashed ring
- * and a spring bump when tapped.
+ * Breathing, slowly morphing blob for the empty chat state. Tapping makes it
+ * bump with a spring.
  */
 @Composable
 fun Orb(
@@ -49,7 +54,6 @@ fun Orb(
     time: State<Float>,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
     val spec = variantSpec(settings.variant)
     val bump = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -69,81 +73,20 @@ fun Orb(
             },
     ) {
         val t = time.value
-        val center = center
         val r = size.minDimension / 2f
-        val primary = scheme.primary
-        val secondary = scheme.secondary
-        val tertiary = scheme.tertiary
-
+        val scale = 1f + bump.value * 0.10f
         if (settings.reduceMotion) {
-            glow(center, r * 0.80f, primary.copy(alpha = 0.65f))
-            glow(center, r * 0.30f, androidx.compose.ui.graphics.lerp(primary, Color.White, 0.5f).copy(alpha = 0.85f))
-            return@Canvas
-        }
-
-        val pulse = 1f + 0.06f * sin(t * TWO_PI / 3.6f) + bump.value * 0.10f
-        val ox = sin(t * TWO_PI / 7.3f) * r * 0.12f
-        val oy = cos(t * TWO_PI / 6.1f) * r * 0.11f
-
-        // Wide soft bloom behind everything.
-        glow(center, r * 1.02f * pulse, primary.copy(alpha = 0.30f))
-        // Main colour layers.
-        glow(center + Offset(ox, oy), r * 0.86f * pulse, primary.copy(alpha = 0.85f))
-        glow(center + Offset(-ox * 0.8f, -oy * 0.7f), r * 0.66f * pulse, secondary.copy(alpha = 0.60f))
-        glow(center + Offset(oy * 0.6f, -ox * 0.6f), r * 0.50f * pulse, tertiary.copy(alpha = 0.55f))
-        // Bright, almost white core for a vivid look.
-        val core = androidx.compose.ui.graphics.lerp(primary, Color.White, 0.55f)
-        glow(center + Offset(ox * 0.35f, oy * 0.35f), r * 0.26f * pulse, core.copy(alpha = 0.95f))
-
-        val degreesPerSecond = when (settings.variant) {
-            AnimationVariant.VIVID -> 22f
-            AnimationVariant.FULL -> 14f
-            AnimationVariant.SUBTLE -> 8f
-        }
-        rotate(t * degreesPerSecond) {
-            drawCircle(
-                color = primary.copy(alpha = 0.55f),
-                radius = r * 0.94f * pulse,
-                style = Stroke(
-                    width = 2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.42f, r * 0.28f)),
-                ),
-            )
-        }
-        rotate(-t * degreesPerSecond * 0.7f) {
-            drawCircle(
-                color = secondary.copy(alpha = 0.35f),
-                radius = r * 0.82f * pulse,
-                style = Stroke(
-                    width = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.16f, r * 0.22f)),
-                ),
-            )
+            drawGlowBlob(center, r * 0.86f * scale, 0f, speaking = false, wobble = 0f)
+        } else {
+            val breath = 1f + 0.035f * sin(t * TWO_PI / 4.6f)
+            drawGlowBlob(center, r * 0.86f * scale * breath, t, speaking = false, wobble = 1f)
         }
     }
 }
 
-private fun DrawScope.glow(center: Offset, radius: Float, color: Color) {
-    if (radius <= 0f) return
-    drawCircle(
-        brush = Brush.radialGradient(
-            *arrayOf(
-                0f to color,
-                0.5f to color.copy(alpha = color.alpha * 0.55f),
-                1f to Color.Transparent,
-            ),
-            center = center,
-            radius = radius,
-        ),
-        radius = radius,
-        center = center,
-    )
-}
-
-
 /**
- * Small, vivid orb used as the "thinking" indicator: when a question is sent
- * the big orb appears to shrink into this one while waiting for the first token.
+ * Small orb used while the model is thinking and writing: it stays visible
+ * during the whole answer and "emits" pulses while text is streaming.
  */
 @Composable
 fun MiniOrb(
@@ -151,16 +94,16 @@ fun MiniOrb(
     time: State<Float>,
     modifier: Modifier = Modifier,
     size: Dp = 30.dp,
+    speaking: Boolean = false,
 ) {
-    val scheme = MaterialTheme.colorScheme
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
-    val scale by animateFloatAsState(
+    val appearScale by animateFloatAsState(
         targetValue = if (appeared) 1f else 2.8f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 260f),
         label = "miniOrbScale",
     )
-    val alpha by animateFloatAsState(
+    val appearAlpha by animateFloatAsState(
         targetValue = if (appeared) 1f else 0f,
         animationSpec = tween(durationMillis = 180),
         label = "miniOrbAlpha",
@@ -169,43 +112,126 @@ fun MiniOrb(
         modifier
             .size(size)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                this.alpha = alpha
+                scaleX = appearScale
+                scaleY = appearScale
+                alpha = appearAlpha
             },
     ) {
         val t = time.value
-        val c = center
         val r = this.size.minDimension / 2f
-        val primary = scheme.primary
-        val secondary = scheme.secondary
-        val tertiary = scheme.tertiary
-
         if (settings.reduceMotion) {
-            glow(c, r * 0.85f, primary.copy(alpha = 0.75f))
+            drawGlowBlob(center, r * 0.84f, 0f, speaking = false, wobble = 0f)
             return@Canvas
         }
+        val pulse = if (speaking) 1f + 0.07f * sin(t * TWO_PI / 1.5f) else 1f + 0.05f * sin(t * TWO_PI / 3.2f)
+        drawGlowBlob(
+            center = center,
+            radius = r * 0.84f * pulse,
+            t = if (speaking) t * 2.1f else t,
+            speaking = speaking,
+            wobble = if (speaking) 1.25f else 1f,
+        )
+    }
+}
 
-        val pulse = 1f + 0.08f * sin(t * TWO_PI / 2.8f)
-        val ox = sin(t * TWO_PI / 5.1f) * r * 0.16f
-        val oy = cos(t * TWO_PI / 4.3f) * r * 0.14f
+/**
+ * Draws the soft outer glow plus a wobbling liquid blob with a bright cyan core.
+ * When [speaking] is true, faint rings expand outward to suggest emitted text.
+ */
+private fun DrawScope.drawGlowBlob(
+    center: Offset,
+    radius: Float,
+    t: Float,
+    speaking: Boolean,
+    wobble: Float,
+) {
+    // Wide soft glow behind the blob.
+    drawCircle(
+        brush = Brush.radialGradient(
+            colorStops = arrayOf(
+                0f to BLOB_GLOW.copy(alpha = 0.42f),
+                0.55f to BLOB_GLOW.copy(alpha = 0.20f),
+                1f to Color.Transparent,
+            ),
+            center = center,
+            radius = radius * 1.42f,
+        ),
+        radius = radius * 1.42f,
+        center = center,
+    )
 
-        glow(c, r * 1.02f * pulse, primary.copy(alpha = 0.35f))
-        glow(c + Offset(ox, oy), r * 0.86f * pulse, primary.copy(alpha = 0.90f))
-        glow(c + Offset(-ox, -oy), r * 0.62f * pulse, secondary.copy(alpha = 0.60f))
-        glow(c + Offset(oy * 0.5f, -ox * 0.5f), r * 0.44f * pulse, tertiary.copy(alpha = 0.50f))
-        val core = lerp(primary, Color.White, 0.6f)
-        glow(c + Offset(ox * 0.3f, oy * 0.3f), r * 0.24f * pulse, core.copy(alpha = 0.95f))
-
-        rotate(t * 140f) {
+    if (speaking) {
+        // Expanding "emission" rings while the answer is being written.
+        for (i in 0 until 2) {
+            val phase = ((t * 0.55f) + i * 0.5f) % 1f
+            val ringRadius = radius * (1.0f + phase * 0.85f)
             drawCircle(
-                color = primary.copy(alpha = 0.55f),
-                radius = r * 0.96f,
-                style = Stroke(
-                    width = 1.2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.40f, r * 0.28f)),
-                ),
+                color = BLOB_LIGHT.copy(alpha = (1f - phase) * 0.30f),
+                radius = ringRadius,
+                center = center,
+                style = Stroke(width = if (i == 0) 1.6.dp.toPx() else 1.dp.toPx()),
             )
         }
     }
+
+    val path = blobPath(center, radius, t, wobble)
+    clipPath(path) {
+        drawPath(
+            path = path,
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0f to BLOB_CORE,
+                    0.30f to BLOB_LIGHT,
+                    0.68f to BLOB_MID,
+                    0.92f to BLOB_EDGE,
+                    1.0f to BLOB_EDGE,
+                ),
+                center = Offset(center.x - radius * 0.18f, center.y - radius * 0.22f),
+                radius = radius * 1.25f,
+            ),
+        )
+        // Soft bottom-right shading for depth.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(BLOB_EDGE.copy(alpha = 0.35f), Color.Transparent),
+                center = Offset(center.x + radius * 0.45f, center.y + radius * 0.55f),
+                radius = radius * 1.1f,
+            ),
+            radius = radius * 1.1f,
+            center = Offset(center.x + radius * 0.45f, center.y + radius * 0.55f),
+        )
+        // Glossy highlight in the upper-left part.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.55f), Color.Transparent),
+                center = Offset(center.x - radius * 0.32f, center.y - radius * 0.36f),
+                radius = radius * 0.55f,
+            ),
+            radius = radius * 0.55f,
+            center = Offset(center.x - radius * 0.32f, center.y - radius * 0.36f),
+        )
+    }
+}
+
+private fun blobPath(center: Offset, radius: Float, t: Float, wobble: Float): Path {
+    val steps = 72
+    val path = Path()
+    for (i in 0..steps) {
+        val a = (i / steps.toFloat()) * TWO_PI
+        val wave = if (wobble == 0f) {
+            0f
+        } else {
+            wobble * (
+                0.055f * sin(3f * a + t * 1.05f) +
+                    0.040f * sin(5f * a - t * 0.78f + 1.3f) +
+                    0.028f * sin(2f * a + t * 0.55f + 0.7f)
+                )
+        }
+        val rr = radius * (1f + wave)
+        val x = center.x + cos(a) * rr
+        val y = center.y + sin(a) * rr
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    return path
 }
