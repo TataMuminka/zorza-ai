@@ -24,4 +24,6 @@ data class AppSettings(
     val softness: Float = 90f,
     val reduceMotion: Boolean = false,
     val modelPath: String? = null,
+    val contextSize: Int = 2048,
+    val maxTokens: Int = 1024,
 )

@@ -392,3 +392,9 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeFinishReason(JNIEnv * /*env*/
     Session * s = session_from(handle);
     return s == nullptr ? 0 : s->finish_reason;
 }
+
+extern "C" JNIEXPORT jint JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeTokensUsed(JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
+    Session * s = session_from(handle);
+    return s == nullptr ? 0 : s->n_past;
+}

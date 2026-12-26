@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6 — 2026-12-26
+
+- Nowa sekcja ustawień „Generowanie”: rozmiar kontekstu (1024–16384 tokenów) i maks. długość odpowiedzi (128–4096 tokenów).
+- Zmiana rozmiaru kontekstu przeładowuje model; ustawienia zapisywane w DataStore.
+- Pasek kontekstu pokazuje rzeczywiste zużycie (tokeny w kontekście / rozmiar kontekstu).
+- Wersja 0.6, versionCode 6.
+
 ## 0.5 — 2026-12-26
 
 - Naprawa auto-przewijania: czat podąża za końcem długiej odpowiedzi (wcześniej przewijanie zatrzymywało się na początku wiadomości, gdy odpowiedź przekroczyła wysokość ekranu); nie przewija, gdy użytkownik sam odsunął widok od dołu.

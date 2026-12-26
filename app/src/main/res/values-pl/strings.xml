@@ -35,6 +35,11 @@
 
     <string name="settings_title">Ustawienia</string>
     <string name="back">Wróć</string>
+    <string name="section_generation">Generowanie</string>
+    <string name="context_size">Rozmiar kontekstu</string>
+    <string name="context_size_note">Zmiana przeładowuje model. Większy kontekst zużywa więcej pamięci RAM.</string>
+    <string name="max_tokens">Maks. długość odpowiedzi</string>
+    <string name="tokens_count">%1$d tokenów</string>
     <string name="section_appearance">Wygląd</string>
     <string name="theme_mode">Motyw</string>
     <string name="theme_dark">Ciemny</string>

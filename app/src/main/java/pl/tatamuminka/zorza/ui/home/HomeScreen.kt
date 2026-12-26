@@ -137,6 +137,11 @@ fun HomeScreen(
 
     val modelReady = modelStatus is ModelStatus.Ready
 
+    fun contextFraction(): Float {
+        val nCtx = controller.engine.contextSize()
+        return if (nCtx > 0) (controller.engine.tokensUsed().toFloat() / nCtx).coerceIn(0f, 1f) else 0.02f
+    }
+
     fun buildTurns(): List<ChatTurn> = buildList {
         messages.forEach { message ->
             when (message) {
@@ -161,7 +166,6 @@ fun HomeScreen(
         val assistant = UiMessage.Assistant(nextId++)
         messages.add(assistant)
         streaming = true
-        contextUse = 0.06f
 
         val prompt = controller.engine.buildPrompt(buildTurns())
         replyJob = scope.launch {
@@ -182,11 +186,14 @@ fun HomeScreen(
                 }
             }
             try {
-                controller.engine.generate(prompt, GenerationParams()).collect { piece ->
+                controller.engine.generate(
+                    prompt,
+                    GenerationParams(maxTokens = settings.maxTokens),
+                ).collect { piece ->
                     if (firstPiece) {
                         assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
                         assistant.phase = AssistantPhase.Answering
-                        contextUse = 0.11f
+                        contextUse = contextFraction()
                         firstPiece = false
                     }
                     val follow = listState.isAtBottom()
@@ -204,7 +211,7 @@ fun HomeScreen(
                 }
                 assistant.truncated = controller.engine.finishReason() == 1
                 assistant.phase = AssistantPhase.Done
-                contextUse = 0.14f
+                contextUse = contextFraction()
             } catch (cancelled: CancellationException) {
                 assistant.phase = AssistantPhase.Done
                 throw cancelled

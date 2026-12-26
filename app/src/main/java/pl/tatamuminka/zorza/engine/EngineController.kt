@@ -23,33 +23,45 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
     val status: StateFlow<ModelStatus> = _status.asStateFlow()
 
     private var loadJob: Job? = null
+    private var loadedContextSize: Int = 0
 
     init {
         runCatching { Log.i("ZorzaEngine", "native llama.cpp " + LlamaEngine.nativeVersion()) }
             .onFailure { Log.e("ZorzaEngine", "native library unavailable", it) }
     }
 
-    fun load(scope: CoroutineScope, path: String?) {
+    fun load(scope: CoroutineScope, path: String?, contextSize: Int = 2048) {
         val current = _status.value
         if (path.isNullOrBlank()) {
             if (current is ModelStatus.None && !engine.isLoaded) return
             loadJob?.cancel()
             engine.unload()
+            loadedContextSize = 0
             _status.value = ModelStatus.None
             return
         }
-        // Recomposition/rotation must not reload a model that is already loaded.
-        if ((current is ModelStatus.Ready && current.path == path && engine.isLoaded) ||
-            (current is ModelStatus.Loading && current.path == path && loadJob?.isActive == true)
+        // Recomposition/rotation must not reload a model that is already loaded,
+        // and a context-size change does require a reload.
+        if (current is ModelStatus.Ready && current.path == path && engine.isLoaded &&
+            loadedContextSize == contextSize
+        ) {
+            return
+        }
+        if (current is ModelStatus.Loading && current.path == path &&
+            loadedContextSize == contextSize && loadJob?.isActive == true
         ) {
             return
         }
         loadJob?.cancel()
+        loadedContextSize = contextSize
         _status.value = ModelStatus.Loading(path)
         loadJob = scope.launch(Dispatchers.IO) {
             val threads = LlamaEngine.defaultThreads()
             val ok = runCatching {
-                engine.load(path, EngineConfig(threads = threads, threadsBatch = threads))
+                engine.load(
+                    path,
+                    EngineConfig(contextSize = contextSize, threads = threads, threadsBatch = threads),
+                )
             }.getOrDefault(false)
             _status.value = if (ok) {
                 ModelStatus.Ready(path, engine.modelDesc() ?: "GGUF model")

@@ -38,6 +38,11 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="back">Back</string>
+    <string name="section_generation">Generation</string>
+    <string name="context_size">Context size</string>
+    <string name="context_size_note">Changing it reloads the model. Larger context uses more RAM.</string>
+    <string name="max_tokens">Max response length</string>
+    <string name="tokens_count">%1$d tokens</string>
     <string name="section_appearance">Appearance</string>
     <string name="theme_mode">Theme</string>
     <string name="theme_dark">Dark</string>

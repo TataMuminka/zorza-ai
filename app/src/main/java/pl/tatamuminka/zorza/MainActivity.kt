@@ -42,8 +42,8 @@ class MainActivity : ComponentActivity() {
             val modelStatus by controller.status.collectAsStateWithLifecycle()
             var showSettings by rememberSaveable { mutableStateOf(false) }
 
-            LaunchedEffect(settings.modelPath) {
-                controller.load(scope, settings.modelPath)
+            LaunchedEffect(settings.modelPath, settings.contextSize) {
+                controller.load(scope, settings.modelPath, settings.contextSize)
             }
 
             ZorzaTheme(settings) {
@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
                                 settings = settings,
                                 onBack = { showSettings = false },
                                 onModelPath = { path -> scope.launch { repository.setModelPath(path) } },
+                                onContextSize = { value -> scope.launch { repository.setContextSize(value) } },
+                                onMaxTokens = { value -> scope.launch { repository.setMaxTokens(value) } },
                                 onThemeMode = { value -> scope.launch { repository.setThemeMode(value) } },
                                 onMaterialYou = { value -> scope.launch { repository.setMaterialYou(value) } },
                                 onPalette = { value -> scope.launch { repository.setPalette(value) } },

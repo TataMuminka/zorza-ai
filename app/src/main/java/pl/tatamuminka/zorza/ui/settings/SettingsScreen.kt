@@ -81,6 +81,8 @@ fun SettingsScreen(
     settings: AppSettings,
     onBack: () -> Unit,
     onModelPath: (String?) -> Unit,
+    onContextSize: (Int) -> Unit,
+    onMaxTokens: (Int) -> Unit,
     onThemeMode: (ThemeModePref) -> Unit,
     onMaterialYou: (Boolean) -> Unit,
     onPalette: (String) -> Unit,
@@ -124,6 +126,13 @@ fun SettingsScreen(
         ) {
             SectionTitle(stringResource(R.string.section_model))
             ModelCard(modelPath = settings.modelPath, onModelPath = onModelPath)
+
+            SectionTitle(stringResource(R.string.section_generation))
+            GenerationCard(
+                settings = settings,
+                onContextSize = onContextSize,
+                onMaxTokens = onMaxTokens,
+            )
 
             SectionTitle(stringResource(R.string.section_appearance))
             AppearanceCard(
@@ -514,4 +523,60 @@ private fun queryDisplayName(context: Context, uri: Uri): String? {
         }
     }
     return null
+}
+
+
+@Composable
+private fun GenerationCard(
+    settings: AppSettings,
+    onContextSize: (Int) -> Unit,
+    onMaxTokens: (Int) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var localContext by remember(settings.contextSize) { mutableStateOf(settings.contextSize.toFloat()) }
+    var localMaxTokens by remember(settings.maxTokens) { mutableStateOf(settings.maxTokens.toFloat()) }
+    SettingsCard {
+        Text(
+            text = stringResource(R.string.context_size),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = stringResource(R.string.tokens_count, localContext.roundToInt()),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.primary,
+        )
+        Slider(
+            value = localContext,
+            onValueChange = { raw ->
+                localContext = (((raw / 1024f).roundToInt() * 1024).coerceIn(1024, 16384)).toFloat()
+            },
+            onValueChangeFinished = { onContextSize(localContext.roundToInt()) },
+            valueRange = 1024f..16384f,
+        )
+        Text(
+            text = stringResource(R.string.context_size_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+        )
+        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+        Text(
+            text = stringResource(R.string.max_tokens),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = stringResource(R.string.tokens_count, localMaxTokens.roundToInt()),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.primary,
+        )
+        Slider(
+            value = localMaxTokens,
+            onValueChange = { raw ->
+                localMaxTokens = (((raw / 128f).roundToInt() * 128).coerceIn(128, 4096)).toFloat()
+            },
+            onValueChangeFinished = { onMaxTokens(localMaxTokens.roundToInt()) },
+            valueRange = 128f..4096f,
+        )
+    }
 }

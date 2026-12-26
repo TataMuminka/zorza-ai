@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +38,8 @@ class SettingsRepository(context: Context) {
                 softness = prefs[Keys.SOFTNESS] ?: 90f,
                 reduceMotion = prefs[Keys.REDUCE_MOTION] ?: false,
                 modelPath = prefs[Keys.MODEL_PATH]?.takeIf { it.isNotBlank() },
+                contextSize = (prefs[Keys.CONTEXT_SIZE] ?: 2048).coerceIn(1024, 16384),
+                maxTokens = (prefs[Keys.MAX_TOKENS] ?: 1024).coerceIn(128, 4096),
             )
         }
 
@@ -54,6 +57,10 @@ class SettingsRepository(context: Context) {
         if (value.isNullOrBlank()) it.remove(Keys.MODEL_PATH) else it[Keys.MODEL_PATH] = value
     }
 
+    suspend fun setContextSize(value: Int) = store.edit { it[Keys.CONTEXT_SIZE] = value.coerceIn(1024, 16384) }
+
+    suspend fun setMaxTokens(value: Int) = store.edit { it[Keys.MAX_TOKENS] = value.coerceIn(128, 4096) }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -65,5 +72,7 @@ class SettingsRepository(context: Context) {
         val SOFTNESS = floatPreferencesKey("anim_softness")
         val REDUCE_MOTION = booleanPreferencesKey("anim_reduce")
         val MODEL_PATH = stringPreferencesKey("model_path")
+        val CONTEXT_SIZE = intPreferencesKey("context_size")
+        val MAX_TOKENS = intPreferencesKey("max_tokens")
     }
 }

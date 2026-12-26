@@ -56,5 +56,7 @@ class SettingsModelTest {
         assertEquals(AnimationVariant.FULL, defaults.variant)
         assertEquals("material", defaults.palette)
         assertEquals(false, defaults.reduceMotion)
+        assertEquals(2048, defaults.contextSize)
+        assertEquals(1024, defaults.maxTokens)
     }
 }

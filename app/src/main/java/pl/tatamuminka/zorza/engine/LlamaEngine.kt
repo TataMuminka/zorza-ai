@@ -105,6 +105,12 @@ class LlamaEngine {
         if (h != 0L) LlamaBridge.nativeStopGeneration(h)
     }
 
+    /** Tokens currently in the context (prompt + generated of the last turn). */
+    fun tokensUsed(): Int {
+        val h = handle
+        return if (h == 0L) 0 else LlamaBridge.nativeTokensUsed(h)
+    }
+
     /** 0 = end of turn, 1 = max token limit reached, 2 = stopped or failed. */
     fun finishReason(): Int {
         val h = handle
