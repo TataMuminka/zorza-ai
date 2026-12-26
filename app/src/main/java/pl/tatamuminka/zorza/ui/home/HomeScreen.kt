@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -169,7 +170,7 @@ fun HomeScreen(
 
         val prompt = controller.engine.buildPrompt(buildTurns())
         replyJob = scope.launch {
-            listState.scrollToEnd(messages.lastIndex)
+            listState.followBottom(messages.lastIndex)
             val started = System.nanoTime()
             var firstPiece = true
             var lastFlush = System.nanoTime()
@@ -182,7 +183,7 @@ fun HomeScreen(
                 }
                 if (follow) {
                     withFrameNanos { } // let the new text be laid out first
-                    listState.scrollToEnd(messages.lastIndex)
+                    listState.followBottom(messages.lastIndex)
                 }
             }
             try {
@@ -778,16 +779,27 @@ private fun LazyListState.isAtBottom(thresholdPx: Float = 64f): Boolean {
 }
 
 /**
- * Scrolls so the *end* of the last item is visible. Plain scrollToItem(index)
- * aligns the item's top to the viewport top, which stops following long answers.
+ * Smoothly follows the growing end of the last item: scrolls only by the
+ * delta that is currently below the viewport, with a short animation, instead
+ * of snapping (which made streaming look jumpy). Snaps instantly only when
+ * the item is not on screen yet.
  */
-private suspend fun LazyListState.scrollToEnd(lastIndex: Int) {
+private suspend fun LazyListState.followBottom(lastIndex: Int) {
     if (lastIndex < 0) return
-    scrollToItem(lastIndex)
-    withFrameNanos { }
     val info = layoutInfo
-    val last = info.visibleItemsInfo.lastOrNull { it.index == lastIndex } ?: return
-    val viewport = info.viewportEndOffset - info.viewportStartOffset
-    val overflow = last.size - viewport
-    if (overflow > 0) scrollToItem(lastIndex, overflow)
+    val last = info.visibleItemsInfo.lastOrNull { it.index == lastIndex }
+    if (last == null) {
+        scrollToItem(lastIndex)
+        withFrameNanos { }
+        val info2 = layoutInfo
+        val last2 = info2.visibleItemsInfo.lastOrNull { it.index == lastIndex } ?: return
+        val viewport = info2.viewportEndOffset - info2.viewportStartOffset
+        val overflow = last2.size - viewport
+        if (overflow > 0) scrollToItem(lastIndex, overflow)
+        return
+    }
+    val delta = last.offset + last.size - info.viewportEndOffset
+    if (delta > 0) {
+        animateScrollBy(delta.toFloat(), animationSpec = tween(durationMillis = 110, easing = LinearEasing))
+    }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7 — 2026-12-26
+
+- Płynne podążanie czatu za tekstem: zamiast skokowego przewijania do dołu widok dosuwa się krótką animacją o samą różnicę wysokości (koniec „skakania” podczas streamingu).
+- Wersja 0.7, versionCode 7.
+
 ## 0.6 — 2026-12-26
 
 - Nowa sekcja ustawień „Generowanie”: rozmiar kontekstu (1024–16384 tokenów) i maks. długość odpowiedzi (128–4096 tokenów).
