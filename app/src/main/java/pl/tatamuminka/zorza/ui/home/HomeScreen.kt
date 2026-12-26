@@ -559,25 +559,32 @@ private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings, time
         Modifier.fillMaxWidth().enterFromBottom(settings.reduceMotion),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(scheme.secondary))
-            Text(
-                text = stringResource(R.string.assistant_header),
-                style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MiniOrb(
+                settings = settings,
+                time = time,
+                size = 30.dp,
+                speaking = msg.phase == AssistantPhase.Answering,
+                animated = msg.phase != AssistantPhase.Done,
+                animateAppear = msg.phase != AssistantPhase.Done,
             )
-        }
-        if (msg.phase != AssistantPhase.Done) {
-            Box(Modifier.padding(vertical = 2.dp)) {
-                MiniOrb(
-                    settings = settings,
-                    time = time,
-                    speaking = msg.phase == AssistantPhase.Answering,
+            Column {
+                Text(
+                    text = stringResource(R.string.assistant_header),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
                 )
+                if (msg.phase != AssistantPhase.Thinking && msg.thinkSecs > 0f) {
+                    Text(
+                        text = stringResource(
+                            R.string.thinking_done,
+                            String.format(Locale.getDefault(), "%.1f", msg.thinkSecs),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
             }
-        }
-        if (msg.phase != AssistantPhase.Thinking) {
-            ThinkingCollapsed(msg.thinkSecs)
         }
         if (msg.text.isNotEmpty()) {
             MarkdownContent(
@@ -602,24 +609,6 @@ private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings, time
         if (msg.phase == AssistantPhase.Answering) {
             Caret(settings.reduceMotion)
         }
-    }
-}
-
-@Composable
-private fun ThinkingCollapsed(seconds: Float) {
-    val scheme = MaterialTheme.colorScheme
-    val formatted = String.format(Locale.getDefault(), "%.1f", seconds)
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(scheme.primary.copy(alpha = 0.10f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.thinking_done, formatted),
-            style = MaterialTheme.typography.labelMedium,
-            color = scheme.onSurface,
-        )
     }
 }
 

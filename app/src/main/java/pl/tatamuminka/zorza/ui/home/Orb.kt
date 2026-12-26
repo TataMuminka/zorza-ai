@@ -95,9 +95,11 @@ fun MiniOrb(
     modifier: Modifier = Modifier,
     size: Dp = 30.dp,
     speaking: Boolean = false,
+    animated: Boolean = true,
+    animateAppear: Boolean = true,
 ) {
-    var appeared by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { appeared = true }
+    var appeared by remember { mutableStateOf(!animateAppear) }
+    LaunchedEffect(Unit) { if (animateAppear) appeared = true }
     val appearScale by animateFloatAsState(
         targetValue = if (appeared) 1f else 2.8f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 260f),
@@ -119,7 +121,7 @@ fun MiniOrb(
     ) {
         val t = time.value
         val r = this.size.minDimension / 2f
-        if (settings.reduceMotion) {
+        if (settings.reduceMotion || !animated) {
             drawGlowBlob(center, r * 0.84f, 0f, speaking = false, wobble = 0f)
             return@Canvas
         }

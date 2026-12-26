@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8 — 2026-12-26
+
+- Orba jest teraz stałym elementem każdej wiadomości asystenta (zamiast prostokątnego chipu „Myślenie”): myśli, „mówi” podczas pisania (puls, fale, pierścienie) i zostaje po zakończeniu jako spokojna, nieruchoma ikona; czas myślenia jako drobny tekst obok nagłówka.
+- Katalog modeli: dodane polskie modele Bielik 4.5B v3.0 (Q8_0) i Bielik 11B v2.2 (Q4_K_M); opisy małych modeli oznaczone jako głównie angielskie.
+- Wersja 1.8, versionCode 18.
+
 ## 1.7 — 2026-12-26
 
 - Nowa orba w stylu „płynnego bloba”: świecący, delikatnie morfujący się kształt (jasny cyjan w środku → błękit na brzegach, miękka poświata, refleks), zamiast poprzednich pierścieni i plam.
