@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klient AI — prototyp „żywego” ekranu</title>
+<style>
+  :root {
+    --page-bg: #0b0d10;
+    --page-text: #e7e9ee;
+    --panel-bg: #13161b;
+    --panel-line: #262b33;
+    --accent: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--page-bg);
+    color: var(--page-text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    justify-content: center;
+    gap: 28px;
+    padding: 24px;
+    min-height: 100vh;
+  }
+
+  /* ---------- telefon ---------- */
+  .stage { display: flex; align-items: center; justify-content: center; }
+  .phone {
+    --bg: #141218; --surface: #1d1b20; --surface2: #2b2930; --text: #e6e0e9;
+    --muted: #a8a2b0; --primary: #d0bcff; --onPrimary: #381e72;
+    --secondary: #ccc2dc; --tertiary: #efb8c8; --outline: #49454f;
+    --blob-opacity: .34; --blur: 90px;
+    position: relative;
+    width: 393px; height: 852px;
+    border-radius: 46px;
+    background: var(--bg);
+    overflow: hidden;
+    box-shadow: 0 0 0 8px #1a1c20, 0 30px 80px rgba(0,0,0,.55);
+    isolation: isolate;
+    transition: background .35s ease;
+  }
+  .phone.light {
+    --bg: #fef7ff; --surface: #f3edf7; --surface2: #e8e0f0; --text: #1d1b20;
+    --muted: #5f5a68; --primary: #6750a4; --onPrimary: #ffffff;
+    --secondary: #625b71; --tertiary: #7d5260; --outline: #cbc4d0;
+  }
+  .phone.amoled { --bg: #000; --surface: #0f0f12; --surface2: #1a1a1f; }
+
+  #bg { position: absolute; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
+  .blob {
+    position: absolute; left: 50%; top: 50%;
+    aspect-ratio: 1; border-radius: 50%;
+    filter: blur(var(--blur));
+    opacity: var(--blob-opacity);
+    transform: translate(-50%, -50%);
+    will-change: transform;
+  }
+  .phone.light .blob { mix-blend-mode: multiply; }
+  .phone.amoled .blob { opacity: calc(var(--blob-opacity) * .8); }
+
+  .halo {
+    position: absolute; left: 50%; bottom: 10px; width: 92%; height: 120px;
+    transform: translateX(-50%);
+    background: radial-gradient(ellipse at 50% 100%, var(--primary), transparent 70%);
+    opacity: .16; filter: blur(30px); z-index: 1; pointer-events: none;
+    animation: breathe 5.2s ease-in-out infinite;
+  }
+  .reduce .halo { animation: none; opacity: .09; }
+  @keyframes breathe { 0%,100% { transform: translateX(-50%) scale(1); opacity: .12; } 50% { transform: translateX(-50%) scale(1.08); opacity: .24; } }
+
+  .screen {
+    position: relative; z-index: 2;
+    display: flex; flex-direction: column;
+    height: 100%;
+  }
+
+  /* górny pasek */
+  .topbar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 46px 16px 10px;
+  }
+  .iconbtn {
+    width: 40px; height: 40px; border-radius: 20px; border: 0;
+    background: transparent; color: var(--text);
+    font-size: 20px; display: grid; place-items: center; cursor: pointer;
+  }
+  .iconbtn:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .titles { flex: 1; min-width: 0; }
+  .titles b { display: block; font-size: 17px; font-weight: 650; letter-spacing: .1px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .titles span { display: block; font-size: 12px; color: var(--muted); }
+  .ctxbar { height: 2px; margin: 0 16px; background: color-mix(in srgb, var(--text) 10%, transparent); border-radius: 2px; overflow: hidden; }
+  .ctxbar i { display: block; height: 100%; width: 2%; background: var(--primary); border-radius: 2px;
+    transition: width .6s cubic-bezier(.2,.9,.2,1); }
+
+  /* czat */
+  .chat { flex: 1; overflow-y: auto; padding: 12px 16px 8px; scrollbar-width: none; }
+  .chat::-webkit-scrollbar { display: none; }
+
+  .empty { display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 100%; text-align: center; gap: 6px; }
+  .empty.hidden { display: none; }
+  #orb { width: 176px; height: 176px; touch-action: none; }
+  .empty h1 { font-size: 22px; font-weight: 650; margin: 6px 0 2px; }
+  .empty p { margin: 0 0 14px; color: var(--muted); font-size: 13.5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .chip {
+    border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
+    backdrop-filter: blur(14px);
+    color: var(--text); border-radius: 999px; padding: 9px 14px; font-size: 13px; cursor: pointer;
+    opacity: 0; transform: translateY(10px) scale(.96);
+    animation: chipIn .55s cubic-bezier(.2,1.2,.3,1) forwards;
+  }
+  .chip:nth-child(1) { animation-delay: .05s; }
+  .chip:nth-child(2) { animation-delay: .13s; }
+  .chip:nth-child(3) { animation-delay: .21s; }
+  .chip:nth-child(4) { animation-delay: .29s; }
+  .reduce .chip { opacity: 1; transform: none; animation: none; }
+  @keyframes chipIn { to { opacity: 1; transform: none; } }
+
+  .messages { display: flex; flex-direction: column; gap: 14px; padding-top: 4px; }
+  .msg { animation: msgIn .4s cubic-bezier(.2,1.1,.3,1) both; }
+  .reduce .msg { animation: none; }
+  @keyframes msgIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+
+  .user-msg {
+    align-self: flex-end; max-width: 85%;
+    background: var(--primary); color: var(--onPrimary);
+    padding: 10px 14px; border-radius: 18px 18px 6px 18px; font-size: 14.5px;
+  }
+  .ai { display: flex; flex-direction: column; gap: 8px; }
+  .ai-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .ai-head .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--secondary); }
+  .thinking {
+    display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
+    border-radius: 12px; padding: 8px 12px; font-size: 12.5px;
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+    color: var(--text);
+    background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--primary) 25%, transparent) 50%, transparent 70%);
+    background-size: 220% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+  .reduce .thinking { animation: none; }
+  @keyframes shimmer { from { background-position: 220% 0; } to { background-position: -220% 0; } }
+  .thinking.collapsed { animation: none; background-image: none; cursor: default; }
+  .thinking .spinner { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--primary);
+    border-top-color: transparent; animation: spin .9s linear infinite; }
+  .reduce .thinking .spinner { animation: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .answer { font-size: 14.5px; line-height: 1.55; }
+  .answer p { margin: 0 0 10px; }
+  .answer ul { margin: 0 0 10px; padding-left: 20px; }
+  .answer pre {
+    margin: 0 0 10px; background: color-mix(in srgb, var(--surface2) 85%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+    border-radius: 14px; padding: 12px; overflow-x: auto; font-size: 12.5px;
+  }
+  .answer pre code { font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; }
+  .caret { display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px;
+    background: var(--primary); border-radius: 1px; animation: blink 1s steps(2) infinite; }
+  .reduce .caret { animation: none; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* pasek wejścia */
+  .composer {
+    display: flex; align-items: center; gap: 6px;
+    margin: 4px 12px 18px; padding: 8px 8px 8px 14px;
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    backdrop-filter: blur(22px);
+    border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+    border-radius: 28px;
+    transition: border-color .25s ease, box-shadow .25s ease;
+  }
+  .composer.focus { border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 12%, transparent); }
+  .model { border: 0; background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--text);
+    border-radius: 999px; padding: 6px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text);
+    font: inherit; font-size: 14.5px; outline: none; padding: 6px 2px; }
+  .input::placeholder { color: var(--muted); }
+  .plus { width: 34px; height: 34px; border-radius: 50%; border: 0; background: transparent;
+    color: var(--muted); font-size: 20px; cursor: pointer; }
+  .send {
+    width: 38px; height: 38px; border-radius: 19px; border: 0; cursor: pointer;
+    background: var(--primary); color: var(--onPrimary);
+    display: grid; place-items: center; font-size: 17px; font-weight: 700;
+    transition: border-radius .28s cubic-bezier(.2,1.2,.3,1), background .25s ease, transform .15s ease;
+  }
+  .send:active { transform: scale(.92); }
+  .send.streaming { border-radius: 10px; }
+  .send .stop { display: none; width: 11px; height: 11px; background: var(--onPrimary); border-radius: 2px; }
+  .send.streaming .arrow { display: none; }
+  .send.streaming .stop { display: block; }
+
+  /* ---------- panel sterowania ---------- */
+  .panel {
+    width: 330px; align-self: center;
+    background: var(--panel-bg); border: 1px solid var(--panel-line);
+    border-radius: 18px; padding: 18px 18px 14px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em;
+    color: #9aa3b2; margin: 0; font-weight: 600; }
+  .row { display: flex; flex-direction: column; gap: 6px; }
+  .row > label { font-size: 12.5px; color: #a9b1c0; display: flex; justify-content: space-between; }
+  .row > label output { color: #e7e9ee; font-variant-numeric: tabular-nums; }
+  .seg { display: flex; background: #1b1f26; border-radius: 12px; padding: 3px; gap: 2px; }
+  .seg button { flex: 1; border: 0; background: transparent; color: #a9b1c0; padding: 8px 6px;
+    border-radius: 9px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .seg button.on { background: #2b3140; color: #fff; }
+  select, input[type=range] { width: 100%; }
+  select { background: #1b1f26; color: #e7e9ee; border: 1px solid var(--panel-line); border-radius: 10px; padding: 8px 10px; font: inherit; }
+  input[type=range] { accent-color: var(--accent); }
+  .checks { display: flex; flex-direction: column; gap: 8px; }
+  .checks label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #c7ccd6; cursor: pointer; }
+  .checks input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .primarybtn { border: 0; border-radius: 12px; padding: 11px 14px; font: inherit; font-weight: 600;
+    background: var(--accent); color: #14121a; cursor: pointer; }
+  .primarybtn:disabled { opacity: .4; cursor: default; }
+  .hint { font-size: 11.5px; color: #7d8798; margin: 0; }
+  @media (max-width: 900px) { body { flex-direction: column; align-items: center; } .panel { width: min(393px, 100%); } }
+</style>
+</head>
+<body>
+<main class="stage">
+  <div class="phone" id="phone">
+    <div id="bg"></div>
+    <div class="halo" id="halo"></div>
+    <div class="screen">
+      <header class="topbar">
+        <button class="iconbtn" aria-label="Rozmowy">☰</button>
+        <div class="titles">
+          <b id="chatTitle">Nowa rozmowa</b>
+          <span id="chatModel">Gemma 4 E2B · Q4_K_M</span>
+        </div>
+        <button class="iconbtn" aria-label="Nowa rozmowa">✎</button>
+      </header>
+      <div class="ctxbar"><i id="ctxfill"></i></div>
+      <section class="chat" id="chat">
+        <div class="empty" id="empty">
+          <canvas id="orb" width="352" height="352"></canvas>
+          <h1>Jak mogę pomóc?</h1>
+          <p>Model działa lokalnie — bez internetu i bez konta.</p>
+          <div class="chips" id="chips">
+            <button class="chip">Porównaj quicksort i merge sort</button>
+            <button class="chip">Napisz e-mail do sąsiada</button>
+            <button class="chip">Przetłumacz: „gdzie jest dworzec?”</button>
+            <button class="chip">Zaplanuj mój dzień</button>
+          </div>
+        </div>
+        <div class="messages" id="messages"></div>
+      </section>
+      <footer class="composer" id="composer">
+        <button class="model">Gemma 4 E2B ▾</button>
+        <input class="input" id="input" placeholder="Napisz wiadomość…" autocomplete="off">
+        <button class="plus" aria-label="Załącz">+</button>
+        <button class="send" id="send" aria-label="Wyślij">
+          <span class="arrow">↑</span><span class="stop"></span>
+        </button>
+      </footer>
+    </div>
+  </div>
+</main>
+
+<aside class="panel">
+  <h2>Prototyp „żywego” ekranu</h2>
+
+  <div class="row">
+    <label>Wariant</label>
+    <div class="seg" id="variant">
+      <button data-v="subtle">Subtelna</button>
+      <button data-v="full" class="on">Pełna</button>
+      <button data-v="vivid">Żywa</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <label>Motyw kolorów</label>
+    <select id="palette">
+      <option value="material">Material You</option>
+      <option value="carbonfox">Carbonfox</option>
+      <option value="rosepine">Rose Pine</option>
+      <option value="lucent">Lucent Orng</option>
+      <option value="ayu">Ayu</option>
+    </select>
+  </div>
+
+  <div class="row">
+    <label>Prędkość <output id="speedOut">1,0×</output></label>
+    <input type="range" id="speed" min="0.2" max="2.5" step="0.05" value="1">
+  </div>
+  <div class="row">
+    <label>Intensywność <output id="intOut">100%</output></label>
+    <input type="range" id="intensity" min="30" max="150" step="5" value="100">
+  </div>
+  <div class="row">
+    <label>Rozmycie <output id="blurOut">90 px</output></label>
+    <input type="range" id="blur" min="40" max="140" step="5" value="90">
+  </div>
+
+  <div class="checks">
+    <label><input type="checkbox" id="light"> Jasny motyw</label>
+    <label><input type="checkbox" id="amoled"> AMOLED (czarne tło)</label>
+    <label><input type="checkbox" id="reduce"> Usuń animacje (dostępność)</label>
+  </div>
+
+  <button class="primarybtn" id="test">Wyślij wiadomość testową</button>
+  <p class="hint">Wariant „Żywa” mocniej porusza tłem; „Subtelna” ledwo je zaznacza. Przewiń czat — tło lekko podąża za treścią.</p>
+</aside>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const phone = $('phone');
+
+  /* ---------- palety (z „Czas na Post” + Material You) ---------- */
+  const PALETTES = {
+    material: {
+      light: { bg:'#fef7ff', surface:'#f3edf7', surface2:'#e8e0f0', text:'#1d1b20', muted:'#5f5a68', primary:'#6750a4', onPrimary:'#ffffff', secondary:'#625b71', tertiary:'#7d5260' },
+      dark:  { bg:'#141218', surface:'#1d1b20', surface2:'#2b2930', text:'#e6e0e9', muted:'#a8a2b0', primary:'#d0bcff', onPrimary:'#381e72', secondary:'#ccc2dc', tertiary:'#efb8c8' }
+    },
+    carbonfox: {
+      light: { bg:'#f4f4f4', surface:'#ffffff', surface2:'#e9e9e9', text:'#161616', muted:'#585858', primary:'#0072c3', onPrimary:'#ffffff', secondary:'#da1e28', tertiary:'#0043ce' },
+      dark:  { bg:'#161616', surface:'#222222', surface2:'#2f2f2f', text:'#f2f4f8', muted:'#a8b0ba', primary:'#33b1ff', onPrimary:'#00243d', secondary:'#ff8389', tertiary:'#78a9ff' }
+    },
+    rosepine: {
+      light: { bg:'#faf4ed', surface:'#fffaf3', surface2:'#f2e9e1', text:'#575279', muted:'#6e6a86', primary:'#31748f', onPrimary:'#ffffff', secondary:'#d7827e', tertiary:'#56949f' },
+      dark:  { bg:'#191724', surface:'#1f1d2e', surface2:'#26233a', text:'#e0def4', muted:'#908caa', primary:'#9ccfd8', onPrimary:'#12343b', secondary:'#ebbcba', tertiary:'#c4a7e7' }
+    },
+    lucent: {
+      light: { bg:'#fff5f0', surface:'#ffffff', surface2:'#f7e7de', text:'#1a1a1a', muted:'#6b5a52', primary:'#ec5b2b', onPrimary:'#ffffff', secondary:'#c94d24', tertiary:'#318795' },
+      dark:  { bg:'#2a1a15', surface:'#36231c', surface2:'#442d25', text:'#eeeeee', muted:'#b9a79e', primary:'#ec5b2b', onPrimary:'#2a0f05', secondary:'#fff7f1', tertiary:'#56b6c2' }
+    },
+    ayu: {
+      light: { bg:'#fdfaf4', surface:'#ffffff', surface2:'#f0ebdf', text:'#4f5964', muted:'#7c8591', primary:'#4aa8c8', onPrimary:'#ffffff', secondary:'#ef7d71', tertiary:'#2f9bce' },
+      dark:  { bg:'#0f1419', surface:'#161d24', surface2:'#1f2933', text:'#d6dae0', muted:'#8b96a3', primary:'#3fb7e3', onPrimary:'#062231', secondary:'#f2856f', tertiary:'#66c6f1' }
+    }
+  };
+
+  /* ---------- warianty intensywności ---------- */
+  const VARIANTS = {
+    subtle: { count: 3, opacity: [.16, .13], blur: 115, speedBase: .55, orb: 132, sizes: [.8, .6, .52], spread: 1.15 },
+    full:   { count: 4, opacity: [.34, .24], blur: 90,  speedBase: 1.0, orb: 158, sizes: [.95, .72, .6, .5], spread: 1.3 },
+    vivid:  { count: 5, opacity: [.52, .36], blur: 72,  speedBase: 1.5, orb: 176, sizes: [1.05, .82, .68, .58, .48], spread: 1.5 }
+  };
+
+  const state = {
+    variant: 'full',
+    palette: 'material',
+    light: false,
+    amoled: false,
+    reduce: false,
+    speed: 1,
+    intensity: 1,
+    blur: null,       // null = z wariantu
+    t: 0,             // czas animacji w sekundach
+    streaming: false,
+    scroll: 0
+  };
+
+  /* ---------- tło: aurora ---------- */
+  const bg = $('bg');
+  let blobs = [];
+
+  function buildBlobs() {
+    bg.innerHTML = '';
+    blobs = [];
+    const v = VARIANTS[state.variant];
+    for (let i = 0; i < v.count; i++) {
+      const b = document.createElement('div');
+      b.className = 'blob';
+      bg.appendChild(b);
+      blobs.push({
+        el: b,
+        period: 38 + i * 11,           // sekundy
+        phase: i * 1.7,
+        ampX: 26 + (i % 2) * 12,
+        ampY: 22 + (i % 3) * 8,
+        baseX: [ -30, 32, -22, 26, 0 ][i],
+        baseY: [ -26, -18, 30, 28, 0 ][i],
+        rot: i * 47
+      });
+    }
+    applyBlobStyle();
+  }
+
+  function applyBlobStyle() {
+    const v = VARIANTS[state.variant];
+    const pal = PALETTES[state.palette][state.light ? 'light' : 'dark'];
+    const colors = [pal.primary, pal.secondary, pal.tertiary, pal.primary, pal.secondary];
+    const opacityBase = v.opacity[state.light ? 1 : 0] * state.intensity;
+    blobs.forEach((b, i) => {
+      const size = v.sizes[i] * 393 * 0.78;
+      b.el.style.width = b.el.style.height = size + 'px';
+      const c = colors[i % colors.length];
+      b.el.style.background = `radial-gradient(circle at 32% 32%, ${c} 0%, ${c}cc 35%, transparent 72%)`;
+      b.el.style.opacity = opacityBase.toFixed(3);
+    });
+    phone.style.setProperty('--blur', (state.blur ?? v.blur) + 'px');
+  }
+
+  function updateBlobs() {
+    const v = VARIANTS[state.variant];
+    const W = 393, H = 852;
+    const t = state.t;
+    blobs.forEach((b, i) => {
+      const P = b.period;
+      const x = b.baseX + Math.sin(t * Math.PI * 2 / P + b.phase) * b.ampX * v.spread;
+      const y = b.baseY + Math.cos(t * Math.PI * 2 / (P * 1.27) + b.phase) * b.ampY * v.spread;
+      const sc = 1 + 0.07 * Math.sin(t * Math.PI * 2 / (P * 0.8) + b.phase * 2);
+      const px = (x / 100) * W;
+      const py = (y / 100) * H + state.scroll * 0.06 * (i % 2 ? 1 : .6);
+      b.el.style.transform = `translate(calc(-50% + ${px.toFixed(1)}px), calc(-50% + ${py.toFixed(1)}px)) scale(${sc.toFixed(3)})`;
+    });
+  }
+
+  /* ---------- orba (Canvas 2D) ---------- */
+  const orb = $('orb');
+  const octx = orb.getContext('2d');
+  const ORB = 352; // piksele canvasu (176 CSS px × 2 dpr)
+  let orbBump = 0;   // sprężyste odbicie po dotknięciu
+  let orbVel = 0;
+
+  function drawOrb(dt) {
+    const v = VARIANTS[state.variant];
+    const pal = PALETTES[state.palette][state.light ? 'light' : 'dark'];
+    const t = state.t;
+    const cx = ORB / 2, cy = ORB / 2;
+
+    // sprężyna
+    orbVel += (0 - orbBump) * 60 * dt;
+    orbVel *= Math.pow(0.0025, dt);
+    orbBump += orbVel * dt;
+
+    octx.clearRect(0, 0, ORB, ORB);
+    if (state.reduce) {
+      drawGlow(cx, cy, ORB * 0.42, pal.primary, .45);
+      return;
+    }
+    const pulse = 1 + 0.045 * Math.sin(t * Math.PI * 2 / 4.2) + orbBump * 0.08;
+    const ox = Math.sin(t * Math.PI * 2 / 7.3) * ORB * 0.055;
+    const oy = Math.cos(t * Math.PI * 2 / 6.1) * ORB * 0.05;
+
+    drawGlow(cx + ox, cy + oy, ORB * 0.40 * pulse, pal.primary, .55);
+    drawGlow(cx - ox * .8, cy - oy * .7, ORB * 0.32 * pulse, pal.secondary, .40);
+    drawGlow(cx + oy * .6, cy - ox * .6, ORB * 0.24 * pulse, pal.tertiary, .34);
+
+    // cienki pierścień
+    octx.save();
+    octx.translate(cx, cy);
+    octx.rotate(t * (state.variant === 'vivid' ? .28 : .16));
+    octx.beginPath();
+    octx.arc(0, 0, ORB * 0.45 * pulse, 0, Math.PI * 2);
+    octx.strokeStyle = hexA(pal.primary, .22);
+    octx.lineWidth = 1.5;
+    octx.setLineDash([ORB * 0.10, ORB * 0.075]);
+    octx.stroke();
+    octx.restore();
+
+    function drawGlow(x, y, r, color, a) {
+      const g = octx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, hexA(color, a));
+      g.addColorStop(0.55, hexA(color, a * 0.45));
+      g.addColorStop(1, hexA(color, 0));
+      octx.fillStyle = g;
+      octx.beginPath();
+      octx.arc(x, y, r, 0, Math.PI * 2);
+      octx.fill();
+    }
+  }
+
+  function hexA(hex, a) {
+    const h = hex.replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+
+  /* ---------- pętla animacji (≈30 fps dla tła) ---------- */
+  let lastFrame = performance.now();
+  let acc = 0;
+  function loop(now) {
+    const dt = Math.min((now - lastFrame) / 1000, 0.1);
+    lastFrame = now;
+    if (!state.reduce && document.visibilityState === 'visible') {
+      state.t += dt * state.speed * VARIANTS[state.variant].speedBase;
+    }
+    acc += dt;
+    if (acc >= 1 / 30) {           // ograniczenie tempa rysowania tła
+      updateBlobs();
+      drawOrb(acc * state.speed);
+      acc = 0;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------- motyw / paleta ---------- */
+  function applyTheme() {
+    const pal = PALETTES[state.palette][state.light ? 'light' : 'dark'];
+    phone.classList.toggle('light', state.light);
+    phone.classList.toggle('amoled', state.amoled);
+    phone.classList.toggle('reduce', state.reduce);
+    for (const [k, v] of Object.entries(pal)) phone.style.setProperty('--' + k, v);
+    const v = VARIANTS[state.variant];
+    phone.style.setProperty('--blob-opacity', (v.opacity[state.light ? 1 : 0] * state.intensity).toFixed(3));
+    phone.style.setProperty('--blur', (state.blur ?? v.blur) + 'px');
+    // orb w rozmiarze wariantu
+    orb.style.width = orb.style.height = v.orb + 'px';
+    applyBlobStyle();
+  }
+
+  /* ---------- symulacja rozmowy ---------- */
+  const chat = $('chat'), messages = $('messages'), empty = $('empty');
+  const input = $('input'), send = $('send'), composer = $('composer');
+  const ctxfill = $('ctxfill');
+  let ctxLevel = 2;
+
+  input.addEventListener('focus', () => composer.classList.add('focus'));
+  input.addEventListener('blur', () => composer.classList.remove('focus'));
+
+  const SAMPLE = [
+    { type: 'p', text: 'Prosto mówiąc: oba sortują przez dzielenie i scalanie, ale quicksort wybiera „pivot” i dzieli po jego wartości, a merge sort dzieli na pół i scala.' },
+    { type: 'ul', items: ['Quicksort — średnio O(n log n), w praktyce najszybszy w pamięci; gorzej w najgorszym przypadku O(n²).', 'Merge sort — zawsze O(n log n), stabilny, ale potrzebuje dodatkowej pamięci.'] },
+    { type: 'code', lang: 'python', text: 'def quicksort(arr):\n    if len(arr) <= 1:\n        return arr\n    pivot = arr[len(arr) // 2]\n    left = [x for x in arr if x < pivot]\n    right = [x for x in arr if x > pivot]\n    return quicksort(left) + [pivot] + quicksort(right)' }
+  ];
+
+  function addUser(text) {
+    const el = document.createElement('div');
+    el.className = 'msg user-msg';
+    el.textContent = text;
+    messages.appendChild(el);
+    scrollBottom();
+  }
+
+  function scrollBottom() { chat.scrollTop = chat.scrollHeight; }
+
+  function setCtx(pct) { ctxLevel = pct; ctxfill.style.width = pct + '%'; }
+
+  function sendMessage(text) {
+    if (state.streaming) return;
+    const text2 = (text || '').trim();
+    if (!text2) return;
+    empty.classList.add('hidden');
+    input.value = '';
+    state.streaming = true;
+    send.classList.add('streaming');
+    $('chatTitle').textContent = 'Porównanie sortowania';
+    $('test').disabled = true;
+    setCtx(6);
+
+    addUser(text2);
+
+    const ai = document.createElement('div');
+    ai.className = 'msg ai';
+    ai.innerHTML = `
+      <div class="ai-head"><span class="dot"></span>Gemma 4 E2B · teraz</div>
+      <div class="thinking" id="think"><span class="spinner"></span><span>Myślę…</span></div>
+      <div class="answer" id="answer" hidden></div>`;
+    messages.appendChild(ai);
+    scrollBottom();
+
+    const think = ai.querySelector('.thinking');
+    const answer = ai.querySelector('.answer');
+    const thinkStart = performance.now();
+
+    setTimeout(() => {
+      const secs = ((performance.now() - thinkStart) / 1000).toFixed(1).replace('.', ',');
+      think.classList.add('collapsed');
+      think.innerHTML = `<span>💡 Myślenie (${secs} s)</span>`;
+      answer.hidden = false;
+      setCtx(11);
+      streamAnswer(answer, () => {
+        state.streaming = false;
+        send.classList.remove('streaming');
+        $('test').disabled = false;
+        setCtx(14);
+        ctxfill.style.background = '';
+      });
+    }, 1400);
+  }
+
+  function streamAnswer(host, done) {
+    // Buduje elementy docelowe, potem „wypisuje” je token po tokenie.
+    const targets = [];
+    SAMPLE.forEach((seg) => {
+      if (seg.type === 'p') {
+        const p = document.createElement('p'); host.appendChild(p);
+        targets.push({ el: p, text: seg.text });
+      } else if (seg.type === 'ul') {
+        const ul = document.createElement('ul'); host.appendChild(ul);
+        seg.items.forEach((it) => {
+          const li = document.createElement('li'); ul.appendChild(li);
+          targets.push({ el: li, text: it });
+        });
+      } else if (seg.type === 'code') {
+        const pre = document.createElement('pre'); host.appendChild(pre);
+        const code = document.createElement('code'); pre.appendChild(code);
+        targets.push({ el: code, text: seg.text });
+      }
+    });
+    const caret = document.createElement('span');
+    caret.className = 'caret';
+
+    let ti = 0, pos = 0, chars = 0;
+    const cps = 150; // znaków na sekundę
+    let last = performance.now();
+
+    function step(now) {
+      const dt = Math.min((now - last) / 1000, 0.12);
+      last = now;
+      let budget = Math.round(cps * dt);
+      while (budget > 0 && ti < targets.length) {
+        const cur = targets[ti];
+        const rest = cur.text.length - pos;
+        const take = Math.min(rest, budget);
+        cur.el.textContent += cur.text.slice(pos, pos + take);
+        pos += take; budget -= take; chars += take;
+        if ((chars % 40) < take) scrollBottom();
+        if (pos >= cur.text.length) { ti++; pos = 0; }
+      }
+      scrollBottom();
+      // kursor przy aktywnym elemencie
+      if (state.reduce) { caret.remove(); }
+      else if (ti < targets.length) { targets[ti].el.after(caret); }
+
+      if (ti < targets.length) requestAnimationFrame(step);
+      else { caret.remove(); done && done(); }
+    }
+    requestAnimationFrame(step);
+  }
+
+  function resetChat() {
+    messages.innerHTML = '';
+    empty.classList.remove('hidden');
+    $('chatTitle').textContent = 'Nowa rozmowa';
+    setCtx(2);
+    state.streaming = false;
+    send.classList.remove('streaming');
+    $('test').disabled = false;
+  }
+
+  send.addEventListener('click', () => {
+    if (state.streaming) { state.streaming = false; send.classList.remove('streaming'); return; }
+    sendMessage(input.value || 'Porównaj quicksort i merge sort');
+  });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(input.value); });
+
+  document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => sendMessage(c.textContent)));
+  document.querySelectorAll('.iconbtn').forEach((b, i) => { if (i === 0) b.addEventListener('click', resetChat); });
+  $('test').addEventListener('click', () => {
+    if (messages.children.length) resetChat();
+    sendMessage('Porównaj quicksort i merge sort');
+  });
+
+  /* ---------- sprzężenie z gestami ---------- */
+  chat.addEventListener('scroll', () => { state.scroll = chat.scrollTop; }, { passive: true });
+  orb.addEventListener('pointerdown', () => { orbVel = 3.2; });
+  const halo = $('halo');
+
+  /* ---------- panel ---------- */
+  $('variant').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.variant = b.dataset.v;
+    document.querySelectorAll('#variant button').forEach(x => x.classList.toggle('on', x === b));
+    buildBlobs(); applyTheme();
+  });
+  $('palette').addEventListener('change', (e) => { state.palette = e.target.value; applyTheme(); });
+  $('light').addEventListener('change', (e) => { state.light = e.target.checked; applyTheme(); });
+  $('amoled').addEventListener('change', (e) => { state.amoled = e.target.checked; applyTheme(); });
+  $('reduce').addEventListener('change', (e) => {
+    state.reduce = e.target.checked;
+    phone.classList.toggle('reduce', state.reduce);
+    applyTheme();
+  });
+  $('speed').addEventListener('input', (e) => {
+    state.speed = +e.target.value;
+    $('speedOut').textContent = state.speed.toFixed(1).replace('.', ',') + '×';
+  });
+  $('intensity').addEventListener('input', (e) => {
+    state.intensity = +e.target.value / 100;
+    $('intOut').textContent = e.target.value + '%';
+    applyTheme();
+  });
+  $('blur').addEventListener('input', (e) => {
+    state.blur = +e.target.value;
+    $('blurOut').textContent = state.blur + ' px';
+    phone.style.setProperty('--blur', state.blur + 'px');
+  });
+
+  /* ---------- dopasowanie telefonu do okna ---------- */
+  function fit() {
+    const s = Math.min(1, (window.innerHeight - 48) / 852);
+    phone.style.transformOrigin = 'center center';
+    phone.style.transform = `scale(${s.toFixed(4)})`;
+    const slack = -(852 * (1 - s)) / 2;
+    phone.style.marginTop = phone.style.marginBottom = slack.toFixed(1) + 'px';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+
+  /* ---------- start ---------- */
+  buildBlobs();
+  applyTheme();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

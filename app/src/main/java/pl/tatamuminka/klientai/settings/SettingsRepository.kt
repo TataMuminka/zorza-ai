@@ -1,0 +1,63 @@
+package pl.tatamuminka.klientai.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+class SettingsRepository(context: Context) {
+
+    private val store = context.applicationContext.dataStore
+
+    val settings: Flow<AppSettings> = store.data
+        .catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+        .map { prefs ->
+            AppSettings(
+                themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeModePref.valueOf(it) }.getOrNull() }
+                    ?: ThemeModePref.SYSTEM,
+                materialYou = prefs[Keys.MATERIAL_YOU] ?: false,
+                palette = prefs[Keys.PALETTE] ?: "material",
+                amoled = prefs[Keys.AMOLED] ?: false,
+                variant = AnimationVariant.fromKey(prefs[Keys.VARIANT]),
+                speed = prefs[Keys.SPEED] ?: 1f,
+                intensity = prefs[Keys.INTENSITY] ?: 1f,
+                softness = prefs[Keys.SOFTNESS] ?: 90f,
+                reduceMotion = prefs[Keys.REDUCE_MOTION] ?: false,
+            )
+        }
+
+    suspend fun setThemeMode(value: ThemeModePref) = store.edit { it[Keys.THEME_MODE] = value.name }
+    suspend fun setMaterialYou(value: Boolean) = store.edit { it[Keys.MATERIAL_YOU] = value }
+    suspend fun setPalette(value: String) = store.edit { it[Keys.PALETTE] = value }
+    suspend fun setAmoled(value: Boolean) = store.edit { it[Keys.AMOLED] = value }
+    suspend fun setVariant(value: AnimationVariant) = store.edit { it[Keys.VARIANT] = value.key }
+    suspend fun setSpeed(value: Float) = store.edit { it[Keys.SPEED] = value }
+    suspend fun setIntensity(value: Float) = store.edit { it[Keys.INTENSITY] = value }
+    suspend fun setSoftness(value: Float) = store.edit { it[Keys.SOFTNESS] = value }
+    suspend fun setReduceMotion(value: Boolean) = store.edit { it[Keys.REDUCE_MOTION] = value }
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val MATERIAL_YOU = booleanPreferencesKey("material_you")
+        val PALETTE = stringPreferencesKey("palette")
+        val AMOLED = booleanPreferencesKey("amoled")
+        val VARIANT = stringPreferencesKey("anim_variant")
+        val SPEED = floatPreferencesKey("anim_speed")
+        val INTENSITY = floatPreferencesKey("anim_intensity")
+        val SOFTNESS = floatPreferencesKey("anim_softness")
+        val REDUCE_MOTION = booleanPreferencesKey("anim_reduce")
+    }
+}

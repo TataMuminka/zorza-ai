@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Klient AI</string>
+
+    <string name="new_chat">Nowa rozmowa</string>
+    <string name="chat_title_demo">Porównanie sortowania</string>
+    <string name="model_subtitle">Gemma 4 E2B · Q4_K_M</string>
+    <string name="model_chip">Gemma 4 E2B</string>
+    <string name="greeting_title">Jak mogę pomóc?</string>
+    <string name="greeting_subtitle">Model działa lokalnie — bez internetu i bez konta.</string>
+    <string name="suggestion_1">Porównaj quicksort i merge sort</string>
+    <string name="suggestion_2">Napisz e-mail do sąsiada</string>
+    <string name="suggestion_3">Przetłumacz: „gdzie jest dworzec?”</string>
+    <string name="suggestion_4">Zaplanuj mój dzień</string>
+    <string name="input_placeholder">Napisz wiadomość…</string>
+    <string name="attach">Załącz</string>
+    <string name="send">Wyślij</string>
+    <string name="stop">Zatrzymaj</string>
+    <string name="open_settings">Ustawienia</string>
+    <string name="new_chat_action">Nowa rozmowa</string>
+    <string name="thinking_now">Myślę…</string>
+    <string name="thinking_done">Myślenie (%1$s s)</string>
+    <string name="assistant_header">Gemma 4 E2B · teraz</string>
+    <string name="context_usage">Kontekst</string>
+
+    <string-array name="demo_paragraphs">
+        <item>Prosto mówiąc: oba sortują przez dzielenie i scalanie, ale quicksort wybiera „pivot” i dzieli po jego wartości, a merge sort dzieli na pół i scala.</item>
+    </string-array>
+    <string-array name="demo_bullets">
+        <item>Quicksort — średnio O(n log n), w praktyce najszybszy w pamięci; gorzej w najgorszym przypadku O(n²).</item>
+        <item>Merge sort — zawsze O(n log n), stabilny, ale potrzebuje dodatkowej pamięci.</item>
+    </string-array>
+    <string name="demo_code">"def quicksort(arr):\n    if len(arr) &lt;= 1:\n        return arr\n    pivot = arr[len(arr) // 2]\n    left = [x for x in arr if x &lt; pivot]\n    right = [x for x in arr if x &gt; pivot]\n    return quicksort(left) + [pivot] + quicksort(right)"</string>
+
+    <string name="settings_title">Ustawienia</string>
+    <string name="back">Wróć</string>
+    <string name="section_appearance">Wygląd</string>
+    <string name="theme_mode">Motyw</string>
+    <string name="theme_dark">Ciemny</string>
+    <string name="theme_light">Jasny</string>
+    <string name="theme_system">Systemowy</string>
+    <string name="material_you">Material You</string>
+    <string name="material_you_sub">Kolory z tapety</string>
+    <string name="material_you_unsupported">Niedostępne na tym urządzeniu</string>
+    <string name="material_you_active">Material You zastępuje motywy</string>
+    <string name="palette_title">Motyw kolorystyczny</string>
+    <string name="amoled">AMOLED</string>
+    <string name="amoled_sub">Czarne tło</string>
+    <string name="section_animations">Animacje</string>
+    <string name="anim_variant">Wariant ruchu</string>
+    <string name="variant_subtle">Subtelna</string>
+    <string name="variant_full">Pełna</string>
+    <string name="variant_vivid">Żywa</string>
+    <string name="anim_speed">Prędkość</string>
+    <string name="anim_intensity">Intensywność</string>
+    <string name="anim_softness">Miękkość</string>
+    <string name="anim_reduce">Usuń animacje</string>
+    <string name="anim_reduce_sub">Wyłącza ruch tła, orby i przejścia</string>
+    <string name="section_language">Język</string>
+    <string name="language_auto">Automatycznie z systemu (polski, angielski)</string>
+    <string name="section_about">O aplikacji</string>
+    <string name="about_local">Klient lokalnych modeli AI. Brak konta, telemetrii i uprawnień sieciowych.</string>
+</resources>

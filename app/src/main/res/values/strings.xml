@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Klient AI</string>
+
+    <!-- Chat -->
+    <string name="new_chat">New chat</string>
+    <string name="chat_title_demo">Sorting comparison</string>
+    <string name="model_subtitle">Gemma 4 E2B · Q4_K_M</string>
+    <string name="model_chip">Gemma 4 E2B</string>
+    <string name="greeting_title">How can I help?</string>
+    <string name="greeting_subtitle">Runs locally — no internet, no account.</string>
+    <string name="suggestion_1">Compare quicksort and merge sort</string>
+    <string name="suggestion_2">Write an email to my neighbour</string>
+    <string name="suggestion_3">Translate: “where is the station?”</string>
+    <string name="suggestion_4">Plan my day</string>
+    <string name="input_placeholder">Type a message…</string>
+    <string name="attach">Attach</string>
+    <string name="send">Send</string>
+    <string name="stop">Stop</string>
+    <string name="open_settings">Settings</string>
+    <string name="new_chat_action">New chat</string>
+    <string name="thinking_now">Thinking…</string>
+    <string name="thinking_done">Thinking (%1$s s)</string>
+    <string name="assistant_header">Gemma 4 E2B · now</string>
+    <string name="context_usage">Context</string>
+
+    <!-- Demo answer -->
+    <string-array name="demo_paragraphs">
+        <item>In short: both sort by dividing and merging, but quicksort picks a pivot and partitions by its value, while merge sort splits in half and merges back.</item>
+    </string-array>
+    <string-array name="demo_bullets">
+        <item>Quicksort — O(n log n) on average, usually the fastest in memory; O(n²) in the worst case.</item>
+        <item>Merge sort — always O(n log n), stable, but needs extra memory.</item>
+    </string-array>
+    <string name="demo_code">"def quicksort(arr):\n    if len(arr) &lt;= 1:\n        return arr\n    pivot = arr[len(arr) // 2]\n    left = [x for x in arr if x &lt; pivot]\n    right = [x for x in arr if x &gt; pivot]\n    return quicksort(left) + [pivot] + quicksort(right)"</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="back">Back</string>
+    <string name="section_appearance">Appearance</string>
+    <string name="theme_mode">Theme</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">System</string>
+    <string name="material_you">Material You</string>
+    <string name="material_you_sub">Colors from wallpaper</string>
+    <string name="material_you_unsupported">Not available on this device</string>
+    <string name="material_you_active">Material You replaces themes</string>
+    <string name="palette_title">Color theme</string>
+    <string name="amoled">AMOLED</string>
+    <string name="amoled_sub">Black background</string>
+    <string name="section_animations">Animations</string>
+    <string name="anim_variant">Motion variant</string>
+    <string name="variant_subtle">Subtle</string>
+    <string name="variant_full">Full</string>
+    <string name="variant_vivid">Vivid</string>
+    <string name="anim_speed">Speed</string>
+    <string name="anim_intensity">Intensity</string>
+    <string name="anim_softness">Softness</string>
+    <string name="anim_reduce">Remove animations</string>
+    <string name="anim_reduce_sub">Disables background, orb and transition motion</string>
+    <string name="section_language">Language</string>
+    <string name="language_auto">Automatic from system (Polish, English)</string>
+    <string name="section_about">About</string>
+    <string name="about_local">Local AI model client. No account, no telemetry, no network permissions.</string>
+</resources>
