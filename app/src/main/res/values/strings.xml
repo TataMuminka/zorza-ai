@@ -122,4 +122,11 @@
     <string name="show_welcome_sub">Orb, greeting and suggestions on an empty chat</string>
     <string name="section_data">Data</string>
     <string name="import_json_note">Import a conversation from a JSON file</string>
+    <string name="select_model_for_chat">Model for this chat</string>
+    <string name="default_model_option">Default (from settings)</string>
+    <string name="no_models_installed_hint">No models — open Model manager</string>
+    <string name="benchmark_run">Performance test</string>
+    <string name="benchmark_running">Testing…</string>
+    <string name="benchmark_result">%1$s tok/s (%2$d tokens)</string>
+    <string name="models_offline_note">Offline build — model downloads are disabled. Add a GGUF file in Settings → Model.</string>
 </resources>

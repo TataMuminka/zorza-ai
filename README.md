@@ -3,11 +3,14 @@
 Prywatny, lokalny klient modeli AI na Androida (Kotlin + Jetpack Compose).
 Bez konta, bez telemetrii, bez usług Google — docelowo z modelami GGUF uruchamianymi na telefonie przez llama.cpp.
 
-## Stan projektu (0.3)
+## Stan projektu (1.4)
 
 - Żywy ekran główny: tło-aurora w kolorach motywu, orba, kaskadowe podpowiedzi, morfujący przycisk Wyślij/Stop.
 - Silnik llama.cpp (v1.1.1) jako natywny moduł JNI: ładowanie modeli GGUF, szablon czatu modelu, strumieniowanie tokenów, zatrzymywanie.
 - Renderowanie Markdown w odpowiedziach: nagłówki, listy, cytaty, kod w linii, linki, bloki kodu z etykietą języka i kopiowaniem.
+- Rozmowy w bazie Room: szuflada z listą, wyszukiwanie, zmiana nazwy, przypinanie, usuwanie, udostępnianie i eksport/import JSON, rozmowy tymczasowe, prompt systemowy (globalny i per rozmowa).
+- Menedżer modeli: rekomendacje dopasowane do telefonu (RAM), pobieranie z Hugging Face z wznawianiem i weryfikacją SHA-256, metadane GGUF, benchmark tok/s, wybór modelu per rozmowa.
+- Dwa warianty: pełny (z `INTERNET`) oraz **Zorza AI Offline** (bez `INTERNET`, import pliku GGUF).
 - Wybór modelu GGUF w Ustawieniach (systemowy wybiórca plików, kopia do pamięci aplikacji), ładowanie w tle, status modelu na ekranie głównym.
 - Wygląd: jasny/ciemny/systemowy, Material You (Android 12+), 5 palet kolorystycznych, AMOLED.
 - Ustawienia animacji (wariant, prędkość, intensywność, miękkość, „Usuń animacje”) zapisywane w DataStore.

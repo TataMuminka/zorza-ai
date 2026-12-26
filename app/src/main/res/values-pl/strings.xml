@@ -119,4 +119,11 @@
     <string name="show_welcome_sub">Orba, powitanie i podpowiedzi na pustym czacie</string>
     <string name="section_data">Dane</string>
     <string name="import_json_note">Zaimportuj rozmowę z pliku JSON</string>
+    <string name="select_model_for_chat">Model dla tej rozmowy</string>
+    <string name="default_model_option">Domyślny (z ustawień)</string>
+    <string name="no_models_installed_hint">Brak modeli — otwórz Menedżer modeli</string>
+    <string name="benchmark_run">Test wydajności</string>
+    <string name="benchmark_running">Testuję…</string>
+    <string name="benchmark_result">%1$s tok/s (%2$d tokenów)</string>
+    <string name="models_offline_note">Wersja offline — pobieranie modeli jest wyłączone. Dodaj plik GGUF w Ustawieniach → Model.</string>
 </resources>

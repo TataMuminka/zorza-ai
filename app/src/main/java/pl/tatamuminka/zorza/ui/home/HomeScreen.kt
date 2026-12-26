@@ -48,13 +48,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +97,8 @@ import pl.tatamuminka.zorza.R
 import pl.tatamuminka.zorza.data.ChatExport
 import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.ConversationEntity
+import pl.tatamuminka.zorza.data.InstalledModel
+import pl.tatamuminka.zorza.data.ModelManagerHolder
 import pl.tatamuminka.zorza.engine.ModelStatus
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.ui.anim.rememberMotionActive
@@ -132,6 +137,11 @@ fun HomeScreen(
 
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
+    val modelManager = remember { ModelManagerHolder.get(context) }
+    val installedModels by modelManager.installed.collectAsStateWithLifecycle()
+    var showModelPicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { modelManager.refresh() }
 
     val defaultTitle = stringResource(R.string.new_chat)
     val temporaryTitle = stringResource(R.string.temp_chat_title)
@@ -262,7 +272,7 @@ fun HomeScreen(
                 if (!modelReady) {
                     ModelHint(status = modelStatus, onClick = onOpenSettings)
                 } else {
-                    ModelChipRow(modelStatus = modelStatus)
+                    ModelChipRow(modelStatus = modelStatus, onClick = { showModelPicker = true })
                 }
                 Composer(
                     input = session.input,
@@ -303,6 +313,28 @@ fun HomeScreen(
                         session.currentConversation = session.chatRepository.getConversation(target.id)
                     }
                 }
+            },
+        )
+    }
+    if (showModelPicker) {
+        ModelPickerDialog(
+            installed = installedModels,
+            defaultModelName = settings.modelPath?.let { File(it).name },
+            selectedPath = session.conversationModelPath,
+            onSelect = { path ->
+                session.conversationModelPath = path
+                session.currentConversation?.let { conv ->
+                    scope.launch {
+                        session.chatRepository.setConversationModel(conv.id, path)
+                        session.currentConversation = session.chatRepository.getConversation(conv.id)
+                    }
+                }
+                showModelPicker = false
+            },
+            onDismiss = { showModelPicker = false },
+            onOpenModelManager = {
+                showModelPicker = false
+                onOpenSettings()
             },
         )
     }
@@ -629,7 +661,7 @@ private fun Caret(reduceMotion: Boolean) {
 }
 
 @Composable
-private fun ModelChipRow(modelStatus: ModelStatus) {
+private fun ModelChipRow(modelStatus: ModelStatus, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val text = when (modelStatus) {
         is ModelStatus.Ready -> File(modelStatus.path).name.removeSuffix(".gguf")
@@ -645,16 +677,102 @@ private fun ModelChipRow(modelStatus: ModelStatus) {
             Modifier
                 .clip(RoundedCornerShape(50))
                 .background(scheme.surfaceContainer.copy(alpha = 0.72f))
+                .clickable(onClick = onClick)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Text(
-                text = text,
+                text = "$text ▾",
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+private fun ModelPickerDialog(
+    installed: List<InstalledModel>,
+    defaultModelName: String?,
+    selectedPath: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+    onOpenModelManager: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.select_model_for_chat)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ModelPickerRow(
+                    title = stringResource(R.string.default_model_option),
+                    subtitle = defaultModelName ?: stringResource(R.string.model_none),
+                    selected = selectedPath == null,
+                    onClick = { onSelect(null) },
+                )
+                installed.forEach { model ->
+                    ModelPickerRow(
+                        title = model.name,
+                        subtitle = listOfNotNull(model.meta?.quantization, formatModelSize(model.sizeBytes))
+                            .joinToString(" · "),
+                        selected = selectedPath == model.path,
+                        onClick = { onSelect(model.path) },
+                    )
+                }
+                if (installed.isEmpty()) {
+                    TextButton(onClick = onOpenModelManager) {
+                        Text(stringResource(R.string.no_models_installed_hint))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun ModelPickerRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (selected) {
+            Icon(Icons.Default.Check, contentDescription = null, tint = scheme.primary)
+        }
+    }
+}
+
+private fun formatModelSize(bytes: Long): String {
+    val mb = 1024.0 * 1024.0
+    val gb = mb * 1024.0
+    return when {
+        bytes >= gb -> String.format(Locale.getDefault(), "%.2f GB", bytes / gb)
+        bytes >= mb -> String.format(Locale.getDefault(), "%.0f MB", bytes / mb)
+        else -> "$bytes B"
     }
 }
 

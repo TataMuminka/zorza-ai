@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,14 +50,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import pl.tatamuminka.zorza.R
+import pl.tatamuminka.zorza.data.BenchmarkState
 import pl.tatamuminka.zorza.data.DownloadStatus
 import pl.tatamuminka.zorza.data.HfFile
 import pl.tatamuminka.zorza.data.HfRepo
 import pl.tatamuminka.zorza.data.InstalledModel
 import pl.tatamuminka.zorza.data.ModelManager
 import pl.tatamuminka.zorza.data.ModelManagerHolder
-import pl.tatamuminka.zorza.data.RecommendedModel
 import pl.tatamuminka.zorza.data.RecommendedModels
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,8 +70,10 @@ fun ModelManagerScreen(
 ) {
     val context = LocalContext.current
     val manager = remember { ModelManagerHolder.get(context) }
+    val networkEnabled = remember { context.resources.getBoolean(R.bool.network_enabled) }
     val installed by manager.installed.collectAsStateWithLifecycle()
     val downloads by manager.downloads.collectAsStateWithLifecycle()
+    val benchmarks by manager.benchmarks.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val device = remember { manager.deviceInfo }
 
@@ -119,23 +121,42 @@ fun ModelManagerScreen(
                 )
             }
 
-            item { SectionHeader(stringResource(R.string.models_recommended)) }
-            val recommended = RecommendedModels.forRam(device.ramGb)
-            items(items = recommended, key = { "rec-${it.id}" }) { model ->
-                val key = manager.downloadKey(model.repo, model.fileName)
-                val fileName = model.fileName.substringAfterLast('/')
-                val modelPath = installed.firstOrNull { it.name == fileName }?.path
-                ModelCard(
-                    title = model.title,
-                    subtitle = "${model.description} · ${formatBytes(model.approxBytes)} · ≥ ${model.minRamGb} GB RAM",
-                    status = downloads[key],
-                    installed = installed.firstOrNull { it.name == fileName },
-                    isActive = modelPath != null && modelPath == currentModelPath,
-                    onDownload = { manager.download(model.repo, model.fileName) },
-                    onCancel = { manager.cancel(key) },
-                    onUse = { modelPath?.let(onUseModel) },
-                    onDelete = installed.firstOrNull { it.name == fileName }?.let { m -> { manager.delete(m); if (m.path == currentModelPath) onClearModel() } },
-                )
+            if (!networkEnabled) {
+                item {
+                    Text(
+                        text = stringResource(R.string.models_offline_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (networkEnabled) {
+                item { SectionHeader(stringResource(R.string.models_recommended)) }
+                val recommended = RecommendedModels.forRam(device.ramGb)
+                items(items = recommended, key = { "rec-${it.id}" }) { model ->
+                    val key = manager.downloadKey(model.repo, model.fileName)
+                    val fileName = model.fileName.substringAfterLast('/')
+                    val installedModel = installed.firstOrNull { it.name == fileName }
+                    ModelCard(
+                        title = model.title,
+                        subtitle = "${model.description} · ${formatBytes(model.approxBytes)} · ≥ ${model.minRamGb} GB RAM",
+                        status = downloads[key],
+                        installed = installedModel,
+                        isActive = installedModel != null && installedModel.path == currentModelPath,
+                        benchmark = null,
+                        onBenchmark = null,
+                        onDownload = { manager.download(model.repo, model.fileName) },
+                        onCancel = { manager.cancel(key) },
+                        onUse = { installedModel?.let { onUseModel(it.path) } },
+                        onDelete = installedModel?.let { m ->
+                            {
+                                manager.delete(m)
+                                if (m.path == currentModelPath) onClearModel()
+                            }
+                        },
+                    )
+                }
             }
 
             item { SectionHeader(stringResource(R.string.models_installed)) }
@@ -151,10 +172,12 @@ fun ModelManagerScreen(
                 items(items = installed, key = { "inst-${it.path}" }) { model ->
                     ModelCard(
                         title = model.name,
-                        subtitle = formatBytes(model.sizeBytes),
+                        subtitle = installedSubtitle(model),
                         status = null,
                         installed = model,
                         isActive = model.path == currentModelPath,
+                        benchmark = benchmarks[model.path],
+                        onBenchmark = { manager.benchmark(model) },
                         onDownload = {},
                         onCancel = {},
                         onUse = { onUseModel(model.path) },
@@ -166,103 +189,110 @@ fun ModelManagerScreen(
                 }
             }
 
-            item { SectionHeader(stringResource(R.string.models_hf)) }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text(stringResource(R.string.models_search_hint)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            if (query.isBlank()) return@Button
-                            searching = true
-                            searchPerformed = true
-                            filesRepo = null
-                            repoFiles = emptyList()
-                            scope.launch {
-                                results = runCatching { manager.search(query) }.getOrDefault(emptyList())
-                                searching = false
-                            }
-                        },
-                        enabled = !searching,
-                    ) {
-                        Text(stringResource(R.string.models_search_button))
-                    }
-                }
-            }
-            if (searching) {
-                item { Text(stringResource(R.string.models_loading), style = MaterialTheme.typography.bodySmall) }
-            } else if (searchPerformed && results.isEmpty()) {
+            if (networkEnabled) {
+                item { SectionHeader(stringResource(R.string.models_hf)) }
                 item {
-                    Text(
-                        text = stringResource(R.string.models_no_results),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            items(items = results, key = { "repo-${it.id}" }) { repo ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = repo.id,
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
                             modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            placeholder = { Text(stringResource(R.string.models_search_hint)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
                         )
-                        TextButton(onClick = {
-                            if (filesRepo == repo.id) {
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                if (query.isBlank()) return@Button
+                                searching = true
+                                searchPerformed = true
                                 filesRepo = null
                                 repoFiles = emptyList()
-                            } else {
-                                filesRepo = repo.id
-                                loadingFiles = true
-                                repoFiles = emptyList()
                                 scope.launch {
-                                    repoFiles = runCatching { manager.files(repo.id) }.getOrDefault(emptyList())
-                                    loadingFiles = false
+                                    results = runCatching { manager.search(query) }.getOrDefault(emptyList())
+                                    searching = false
                                 }
-                            }
-                        }) {
-                            Text(stringResource(R.string.models_files))
+                            },
+                            enabled = !searching,
+                        ) {
+                            Text(stringResource(R.string.models_search_button))
                         }
                     }
-                    if (filesRepo == repo.id) {
-                        if (loadingFiles) {
-                            Text(stringResource(R.string.models_loading), style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            repoFiles.take(12).forEach { file ->
-                                val key = manager.downloadKey(repo.id, file.path)
-                                val fileName = file.path.substringAfterLast('/')
-                                val modelPath = installed.firstOrNull { it.name == fileName }?.path
-                                ModelCard(
-                                    title = fileName,
-                                    subtitle = formatBytes(file.size),
-                                    status = downloads[key],
-                                    installed = installed.firstOrNull { it.name == fileName },
-                                    isActive = modelPath != null && modelPath == currentModelPath,
-                                    onDownload = { manager.download(repo.id, file.path) },
-                                    onCancel = { manager.cancel(key) },
-                                    onUse = { modelPath?.let(onUseModel) },
-                                    onDelete = installed.firstOrNull { it.name == fileName }?.let { m ->
-                                        { manager.delete(m); if (m.path == currentModelPath) onClearModel() }
-                                    },
-                                )
+                }
+                if (searching) {
+                    item { Text(stringResource(R.string.models_loading), style = MaterialTheme.typography.bodySmall) }
+                } else if (searchPerformed && results.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.models_no_results),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(items = results, key = { "repo-${it.id}" }) { repo ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = repo.id,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            TextButton(onClick = {
+                                if (filesRepo == repo.id) {
+                                    filesRepo = null
+                                    repoFiles = emptyList()
+                                } else {
+                                    filesRepo = repo.id
+                                    loadingFiles = true
+                                    repoFiles = emptyList()
+                                    scope.launch {
+                                        repoFiles = runCatching { manager.files(repo.id) }.getOrDefault(emptyList())
+                                        loadingFiles = false
+                                    }
+                                }
+                            }) {
+                                Text(stringResource(R.string.models_files))
+                            }
+                        }
+                        if (filesRepo == repo.id) {
+                            if (loadingFiles) {
+                                Text(stringResource(R.string.models_loading), style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                repoFiles.take(12).forEach { file ->
+                                    val key = manager.downloadKey(repo.id, file.path)
+                                    val fileName = file.path.substringAfterLast('/')
+                                    val installedModel = installed.firstOrNull { it.name == fileName }
+                                    ModelCard(
+                                        title = fileName,
+                                        subtitle = formatBytes(file.size),
+                                        status = downloads[key],
+                                        installed = installedModel,
+                                        isActive = installedModel != null && installedModel.path == currentModelPath,
+                                        benchmark = null,
+                                        onBenchmark = null,
+                                        onDownload = { manager.download(repo.id, file.path) },
+                                        onCancel = { manager.cancel(key) },
+                                        onUse = { installedModel?.let { onUseModel(it.path) } },
+                                        onDelete = installedModel?.let { m ->
+                                            {
+                                                manager.delete(m)
+                                                if (m.path == currentModelPath) onClearModel()
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -270,6 +300,15 @@ fun ModelManagerScreen(
             }
         }
     }
+}
+
+private fun installedSubtitle(model: InstalledModel): String {
+    val parts = mutableListOf<String>()
+    model.meta?.quantization?.let { parts += it }
+    model.meta?.architecture?.let { parts += it }
+    model.meta?.contextLength?.let { parts += "$it ctx" }
+    parts += formatBytes(model.sizeBytes)
+    return parts.joinToString(" · ")
 }
 
 @Composable
@@ -289,6 +328,8 @@ private fun ModelCard(
     status: DownloadStatus?,
     installed: InstalledModel?,
     isActive: Boolean,
+    benchmark: BenchmarkState?,
+    onBenchmark: (() -> Unit)?,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onUse: () -> Unit,
@@ -396,6 +437,38 @@ private fun ModelCard(
                 }
             }
         }
+        if (installed != null && status == null && onBenchmark != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                when (benchmark) {
+                    is BenchmarkState.Running -> Text(
+                        text = stringResource(R.string.benchmark_running),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    is BenchmarkState.Done -> Text(
+                        text = stringResource(
+                            R.string.benchmark_result,
+                            String.format(Locale.getDefault(), "%.1f", benchmark.tokensPerSecond),
+                            benchmark.tokens,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    is BenchmarkState.Failed -> Text(
+                        text = benchmark.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    null -> Spacer(Modifier.weight(1f))
+                }
+                TextButton(onClick = onBenchmark, enabled = benchmark !is BenchmarkState.Running) {
+                    Text(stringResource(R.string.benchmark_run))
+                }
+            }
+        }
     }
 }
 
@@ -405,9 +478,9 @@ private fun formatBytes(bytes: Long): String {
     val mb = kb * 1024
     val gb = mb * 1024
     return when {
-        bytes >= gb -> String.format(java.util.Locale.getDefault(), "%.2f GB", bytes / gb)
-        bytes >= mb -> String.format(java.util.Locale.getDefault(), "%.0f MB", bytes / mb)
-        bytes >= kb -> String.format(java.util.Locale.getDefault(), "%.0f KB", bytes / kb)
+        bytes >= gb -> String.format(Locale.getDefault(), "%.2f GB", bytes / gb)
+        bytes >= mb -> String.format(Locale.getDefault(), "%.0f MB", bytes / mb)
+        bytes >= kb -> String.format(Locale.getDefault(), "%.0f KB", bytes / kb)
         else -> "$bytes B"
     }
 }

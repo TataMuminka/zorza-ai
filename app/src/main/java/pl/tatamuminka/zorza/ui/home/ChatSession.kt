@@ -77,6 +77,9 @@ class ChatSession(
     var contextUse by mutableFloatStateOf(0.02f)
     var currentConversation by mutableStateOf<ConversationEntity?>(null)
     var temporary by mutableStateOf(false)
+
+    /** Per-conversation model override (null = use the default model from settings). */
+    var conversationModelPath by mutableStateOf<String?>(null)
     private var replyJob: Job? = null
 
     /** Emitted when the UI should follow the growing answer to the bottom. */
@@ -130,6 +133,7 @@ class ChatSession(
             loaded.forEach { entity -> messages.add(entity.toUiMessage(nextId++)) }
             currentConversation = conversation
             temporary = false
+            conversationModelPath = conversation.modelPath
             input = ""
             contextUse = 0.02f
             followRequests.tryEmit(Unit)
@@ -144,6 +148,7 @@ class ChatSession(
         contextUse = 0.02f
         temporary = temporaryChat
         currentConversation = null
+        conversationModelPath = null
     }
 
     fun send(text: String) {
@@ -172,6 +177,7 @@ class ChatSession(
             if (!wasTemporary && convId == null) {
                 convId = chatRepository.createConversation(
                     title = ChatExport.autoTitle(trimmed).ifBlank { defaultTitle },
+                    modelPath = conversationModelPath,
                 )
                 currentConversation = chatRepository.getConversation(convId)
             }
@@ -279,6 +285,7 @@ class ChatSession(
             messages.clear()
             currentConversation = null
             temporary = false
+            conversationModelPath = null
             nextId = 1L
         }
     }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4 — 2026-12-26
+
+- Etap 2 dokończony: karty modeli z metadanymi GGUF (kwantyzacja, architektura, natywny kontekst), weryfikacja SHA-256 pobranych plików, automatyczne ponawianie pobierania (do 3 prób, z wznawianiem).
+- Wybór modelu per rozmowa: kliknięcie chipu modelu nad kompozytorem otwiera listę (domyślny z ustawień lub dowolny pobrany model); wybór zapisywany w bazie (migracja DB v2), silnik przełącza model automatycznie.
+- Benchmark wydajności: „Test wydajności” na karcie pobranego modelu (tok/s, liczba tokenów).
+- Dwa warianty APK: pełny (z uprawnieniem INTERNET) i **Zorza AI Offline** (bez INTERNET, bez pobierania — import pliku GGUF).
+- Wersja 1.4, versionCode 14.
+
 ## 1.3 — 2026-12-26
 
 - Ustawienia → Wygląd: przełącznik „Ekran powitalny” (orba, powitanie i podpowiedzi na pustym czacie można wyłączyć).

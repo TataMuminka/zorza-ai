@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,8 +22,17 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import pl.tatamuminka.zorza.engine.ChatTurn
+import pl.tatamuminka.zorza.engine.EngineConfig
+import pl.tatamuminka.zorza.engine.GenerationParams
+import pl.tatamuminka.zorza.engine.LlamaEngine
 
-data class InstalledModel(val name: String, val path: String, val sizeBytes: Long)
+data class InstalledModel(
+    val name: String,
+    val path: String,
+    val sizeBytes: Long,
+    val meta: GgufMeta? = null,
+)
 
 data class DeviceInfo(val label: String, val ramGb: Int)
 
@@ -30,6 +40,12 @@ sealed interface DownloadStatus {
     data class Running(val done: Long, val total: Long) : DownloadStatus
     data object Done : DownloadStatus
     data class Failed(val message: String) : DownloadStatus
+}
+
+sealed interface BenchmarkState {
+    data object Running : BenchmarkState
+    data class Done(val tokensPerSecond: Float, val tokens: Int) : BenchmarkState
+    data class Failed(val message: String) : BenchmarkState
 }
 
 data class RecommendedModel(
@@ -111,6 +127,9 @@ class ModelManager(private val appContext: Context) {
     private val _downloads = MutableStateFlow<Map<String, DownloadStatus>>(emptyMap())
     val downloads: StateFlow<Map<String, DownloadStatus>> = _downloads.asStateFlow()
 
+    private val _benchmarks = MutableStateFlow<Map<String, BenchmarkState>>(emptyMap())
+    val benchmarks: StateFlow<Map<String, BenchmarkState>> = _benchmarks.asStateFlow()
+
     private val device: DeviceInfo by lazy { detectDevice() }
     val deviceInfo: DeviceInfo get() = device
 
@@ -121,7 +140,17 @@ class ModelManager(private val appContext: Context) {
     private fun scanModels(): List<InstalledModel> =
         modelsDir.listFiles { file -> file.isFile && file.name.endsWith(".gguf", ignoreCase = true) }
             ?.sortedByDescending { it.lastModified() }
-            ?.map { InstalledModel(it.name, it.absolutePath, it.length()) }
+            ?.map { file ->
+                val meta = GgufReader.read(file)
+                InstalledModel(
+                    name = file.name,
+                    path = file.absolutePath,
+                    sizeBytes = file.length(),
+                    meta = meta?.let { m ->
+                        if (m.quantization != null) m else m.copy(quantization = GgufReader.quantFromName(file.name))
+                    },
+                )
+            }
             ?: emptyList()
 
     fun downloadKey(repo: String, fileName: String): String = "$repo/$fileName"
@@ -138,9 +167,35 @@ class ModelManager(private val appContext: Context) {
             try {
                 val target = File(modelsDir, fileName.substringAfterLast('/'))
                 val part = File(modelsDir, target.name + ".part")
-                downloadWithResume(hf.downloadUrl(repo, fileName), part, key)
-                if (target.exists()) target.delete()
-                if (!part.renameTo(target)) error("Nie udało się zapisać pliku")
+                val expectedSha = runCatching {
+                    hf.listGgufFiles(repo)
+                        .firstOrNull { it.path == fileName || it.path.endsWith("/$fileName") }
+                        ?.sha256
+                }.getOrNull()
+
+                var attempt = 0
+                while (true) {
+                    attempt++
+                    try {
+                        downloadWithResume(hf.downloadUrl(repo, fileName), part, key)
+                        if (expectedSha != null) {
+                            val actual = sha256Of(part)
+                            if (actual == null || !actual.equals(expectedSha, ignoreCase = true)) {
+                                part.delete()
+                                error("Suma SHA-256 się nie zgadza")
+                            }
+                        }
+                        if (target.exists()) target.delete()
+                        if (!part.renameTo(target)) error("Nie udało się zapisać pliku")
+                        break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        if (attempt >= MAX_DOWNLOAD_ATTEMPTS) throw error
+                        delay(attempt * 1500L)
+                        setStatus(key, DownloadStatus.Running(part.length(), 0))
+                    }
+                }
                 refresh()
                 setStatus(key, DownloadStatus.Done)
             } catch (cancelled: CancellationException) {
@@ -150,6 +205,43 @@ class ModelManager(private val appContext: Context) {
                 setStatus(key, DownloadStatus.Failed(error.message ?: "Błąd pobierania"))
             } finally {
                 jobs.remove(key)
+            }
+        }
+    }
+
+    /** Runs a short generation with a separate engine and reports tokens/second. */
+    fun benchmark(model: InstalledModel) {
+        if (_benchmarks.value[model.path] is BenchmarkState.Running) return
+        _benchmarks.update { it + (model.path to BenchmarkState.Running) }
+        scope.launch {
+            val engine = LlamaEngine()
+            try {
+                val threads = LlamaEngine.defaultThreads()
+                val loaded = engine.load(
+                    model.path,
+                    EngineConfig(contextSize = 512, threads = threads, threadsBatch = threads),
+                )
+                if (!loaded) {
+                    _benchmarks.update { it + (model.path to BenchmarkState.Failed("Nie udało się załadować modelu")) }
+                    return@launch
+                }
+                val prompt = engine.buildPrompt(listOf(ChatTurn("user", "Write one short sentence about the sun.")))
+                var tokens = 0
+                val started = System.nanoTime()
+                engine.generate(prompt, GenerationParams(maxTokens = 48, temperature = 0.7f)).collect { tokens++ }
+                val seconds = (System.nanoTime() - started) / 1_000_000_000.0
+                val state = if (tokens == 0 || seconds <= 0.0) {
+                    BenchmarkState.Failed("Brak tokenów")
+                } else {
+                    BenchmarkState.Done((tokens / seconds).toFloat(), tokens)
+                }
+                _benchmarks.update { it + (model.path to state) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                _benchmarks.update { it + (model.path to BenchmarkState.Failed(error.message ?: "Błąd")) }
+            } finally {
+                engine.unload()
             }
         }
     }
@@ -177,6 +269,11 @@ class ModelManager(private val appContext: Context) {
             if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
         }
         val code = connection.responseCode
+        if (code == 416) { // stale .part file: start over
+            connection.disconnect()
+            part.delete()
+            error("HTTP 416")
+        }
         if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) {
             connection.disconnect()
             error("HTTP $code")
@@ -225,6 +322,7 @@ class ModelManager(private val appContext: Context) {
 
     companion object {
         private const val TAG = "ZorzaModels"
+        private const val MAX_DOWNLOAD_ATTEMPTS = 3
 
         fun sha256Of(file: File): String? = runCatching {
             val digest = MessageDigest.getInstance("SHA-256")

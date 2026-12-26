@@ -51,8 +51,9 @@ class MainActivity : ComponentActivity() {
             var screenName by rememberSaveable { mutableStateOf(Screen.HOME.name) }
             val screen = Screen.valueOf(screenName)
 
-            LaunchedEffect(settings.modelPath, settings.contextSize) {
-                controller.load(scope, settings.modelPath, settings.contextSize)
+            val activeModelPath = session.conversationModelPath ?: settings.modelPath
+            LaunchedEffect(activeModelPath, settings.contextSize) {
+                controller.load(scope, activeModelPath, settings.contextSize)
             }
 
             ZorzaTheme(settings) {

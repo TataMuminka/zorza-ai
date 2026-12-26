@@ -10,7 +10,11 @@ class ChatRepository(private val dao: ChatDao) {
 
     suspend fun getConversation(id: Long): ConversationEntity? = dao.getConversation(id)
 
-    suspend fun createConversation(title: String, systemPrompt: String = ""): Long {
+    suspend fun createConversation(
+        title: String,
+        systemPrompt: String = "",
+        modelPath: String? = null,
+    ): Long {
         val now = System.currentTimeMillis()
         return dao.insertConversation(
             ConversationEntity(
@@ -18,6 +22,7 @@ class ChatRepository(private val dao: ChatDao) {
                 systemPrompt = systemPrompt,
                 createdAt = now,
                 updatedAt = now,
+                modelPath = modelPath,
             ),
         )
     }
@@ -51,6 +56,9 @@ class ChatRepository(private val dao: ChatDao) {
 
     suspend fun setSystemPrompt(conversationId: Long, prompt: String) =
         dao.setSystemPrompt(conversationId, prompt.trim())
+
+    suspend fun setConversationModel(conversationId: Long, path: String?) =
+        dao.setModelPath(conversationId, path)
 
     suspend fun touch(conversationId: Long) = dao.touch(conversationId, System.currentTimeMillis())
 

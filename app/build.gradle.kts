@@ -37,6 +37,20 @@ android {
         }
     }
 
+    // Two builds of the same app:
+    //  - full:    with the INTERNET permission (model downloads, web tools)
+    //  - offline: no INTERNET permission at all; models are imported from a file
+    flavorDimensions += "net"
+    productFlavors {
+        create("full") {
+            dimension = "net"
+        }
+        create("offline") {
+            dimension = "net"
+            applicationIdSuffix = ".offline"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -67,31 +81,49 @@ kotlin {
 val apkDownloadsDir = providers.gradleProperty("zorza.downloadsDir")
     .getOrElse("${System.getProperty("user.home")}/Pobrane")
 
-/**
- * Copies the built debug APK as a versioned universal APK into <root>/APK,
- * e.g. APK/ZorzaAI-0.2-universal.apk.
- */
-val exportUniversalApk = tasks.register<Copy>("exportUniversalApk") {
+val apkDir = rootProject.layout.projectDirectory.dir("APK")
+
+val exportFullApk = tasks.register<Copy>("exportFullApk") {
     group = "distribution"
-    description = "Exports the universal APK as APK/ZorzaAI-<version>-universal.apk"
-    dependsOn("assembleDebug")
-    from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
-    into(rootProject.layout.projectDirectory.dir("APK"))
+    description = "Exports the full universal APK as APK/ZorzaAI-<version>-universal.apk"
+    dependsOn("assembleFullDebug")
+    from(layout.buildDirectory.file("outputs/apk/full/debug/app-full-debug.apk"))
+    into(apkDir)
     rename { "ZorzaAI-$appVersionName-universal.apk" }
 }
 
-/** Every exported APK is also copied to ~/Pobrane (override: -Pzorza.downloadsDir=...). */
-val publishUniversalApk = tasks.register<Copy>("publishUniversalApk") {
+val exportOfflineApk = tasks.register<Copy>("exportOfflineApk") {
+    group = "distribution"
+    description = "Exports the offline universal APK as APK/ZorzaAI-<version>-offline-universal.apk"
+    dependsOn("assembleOfflineDebug")
+    from(layout.buildDirectory.file("outputs/apk/offline/debug/app-offline-debug.apk"))
+    into(apkDir)
+    rename { "ZorzaAI-$appVersionName-offline-universal.apk" }
+}
+
+val publishFullApk = tasks.register<Copy>("publishFullApk") {
     group = "distribution"
     description = "Copies ZorzaAI-<version>-universal.apk to $apkDownloadsDir"
-    dependsOn("assembleDebug")
-    from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+    dependsOn("assembleFullDebug")
+    from(layout.buildDirectory.file("outputs/apk/full/debug/app-full-debug.apk"))
     into(apkDownloadsDir)
     rename { "ZorzaAI-$appVersionName-universal.apk" }
 }
 
-tasks.named("exportUniversalApk") {
-    finalizedBy(publishUniversalApk)
+val publishOfflineApk = tasks.register<Copy>("publishOfflineApk") {
+    group = "distribution"
+    description = "Copies ZorzaAI-<version>-offline-universal.apk to $apkDownloadsDir"
+    dependsOn("assembleOfflineDebug")
+    from(layout.buildDirectory.file("outputs/apk/offline/debug/app-offline-debug.apk"))
+    into(apkDownloadsDir)
+    rename { "ZorzaAI-$appVersionName-offline-universal.apk" }
+}
+
+/** Exports both flavours (full + offline) and copies them to ~/Pobrane. */
+tasks.register("exportUniversalApk") {
+    group = "distribution"
+    description = "Exports full and offline universal APKs to APK/ and $apkDownloadsDir"
+    dependsOn(exportFullApk, exportOfflineApk, publishFullApk, publishOfflineApk)
 }
 
 dependencies {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- INTERNET: downloading GGUF models from Hugging Face and web tools. No telemetry. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>
