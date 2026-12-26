@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8 — 2026-12-26
+
+- Ustawienia: każda sekcja jest zwijana/rozwijana (animowany nagłówek ze strzałką), domyślnie rozwinięta jest tylko „Wygląd”.
+- Kolejność sekcji: Wygląd, Animacje, Model, Generowanie, Język, O aplikacji.
+- Sekcja „O aplikacji” pokazuje bieżącą wersję aplikacji (nazwa + versionCode).
+- Wersja 0.8, versionCode 8.
+
 ## 0.7 — 2026-12-26
 
 - Płynne podążanie czatu za tekstem: zamiast skokowego przewijania do dołu widok dosuwa się krótką animacją o samą różnicę wysokości (koniec „skakania” podczas streamingu).

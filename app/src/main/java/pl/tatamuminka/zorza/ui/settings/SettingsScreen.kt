@@ -7,13 +7,18 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,11 +56,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -62,14 +70,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.R
 import pl.tatamuminka.zorza.settings.AnimationVariant
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.settings.ThemeModePref
 import pl.tatamuminka.zorza.ui.theme.Palette
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.ui.theme.Palettes
 import java.io.File
 import java.util.Locale
@@ -124,85 +132,114 @@ fun SettingsScreen(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SectionTitle(stringResource(R.string.section_model))
-            ModelCard(modelPath = settings.modelPath, onModelPath = onModelPath)
-
-            SectionTitle(stringResource(R.string.section_generation))
-            GenerationCard(
-                settings = settings,
-                onContextSize = onContextSize,
-                onMaxTokens = onMaxTokens,
-            )
-
-            SectionTitle(stringResource(R.string.section_appearance))
-            AppearanceCard(
-                settings = settings,
-                onThemeMode = onThemeMode,
-                onMaterialYou = onMaterialYou,
-                onPalette = onPalette,
-                onAmoled = onAmoled,
-            )
-
-            SectionTitle(stringResource(R.string.section_animations))
-            AnimationCard(
-                settings = settings,
-                onVariant = onVariant,
-                onSpeed = onSpeed,
-                onIntensity = onIntensity,
-                onSoftness = onSoftness,
-                onReduceMotion = onReduceMotion,
-            )
-
-            SectionTitle(stringResource(R.string.section_language))
-            SettingsCard {
+            CollapsibleSection(
+                title = stringResource(R.string.section_appearance),
+                initiallyExpanded = true,
+            ) {
+                AppearanceContent(
+                    settings = settings,
+                    onThemeMode = onThemeMode,
+                    onMaterialYou = onMaterialYou,
+                    onPalette = onPalette,
+                    onAmoled = onAmoled,
+                )
+            }
+            CollapsibleSection(title = stringResource(R.string.section_animations)) {
+                AnimationContent(
+                    settings = settings,
+                    onVariant = onVariant,
+                    onSpeed = onSpeed,
+                    onIntensity = onIntensity,
+                    onSoftness = onSoftness,
+                    onReduceMotion = onReduceMotion,
+                )
+            }
+            CollapsibleSection(title = stringResource(R.string.section_model)) {
+                ModelContent(modelPath = settings.modelPath, onModelPath = onModelPath)
+            }
+            CollapsibleSection(title = stringResource(R.string.section_generation)) {
+                GenerationContent(
+                    settings = settings,
+                    onContextSize = onContextSize,
+                    onMaxTokens = onMaxTokens,
+                )
+            }
+            CollapsibleSection(title = stringResource(R.string.section_language)) {
                 Text(
                     text = stringResource(R.string.language_auto),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-
-            SectionTitle(stringResource(R.string.section_about))
-            SettingsCard {
-                Text(
-                    text = stringResource(R.string.about_local),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            CollapsibleSection(title = stringResource(R.string.section_about)) {
+                AboutContent()
             }
         }
     }
 }
 
+/** Card with a tappable header that expands/collapses its content. */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 10.dp),
-    )
-}
-
-@Composable
-private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+private fun CollapsibleSection(
+    title: String,
+    initiallyExpanded: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "sectionChevron",
+    )
     Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(scheme.surfaceContainer.copy(alpha = 0.72f))
-            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.6f), shape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        content = content,
-    )
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.6f), shape),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+            )
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                content()
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppearanceCard(
+private fun AppearanceContent(
     settings: AppSettings,
     onThemeMode: (ThemeModePref) -> Unit,
     onMaterialYou: (Boolean) -> Unit,
@@ -214,95 +251,93 @@ private fun AppearanceCard(
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val materialYouActive = settings.materialYou && dynamicSupported
 
-    SettingsCard {
+    Text(
+        text = stringResource(R.string.theme_mode),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    val modes = listOf(
+        ThemeModePref.DARK to R.string.theme_dark,
+        ThemeModePref.LIGHT to R.string.theme_light,
+        ThemeModePref.SYSTEM to R.string.theme_system,
+    )
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        modes.forEachIndexed { index, (mode, label) ->
+            SegmentedButton(
+                selected = settings.themeMode == mode,
+                onClick = { onThemeMode(mode) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                icon = {},
+                label = {
+                    Text(
+                        text = stringResource(label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Default.Star, contentDescription = null, tint = scheme.primary)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.material_you), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(
+                    if (dynamicSupported) R.string.material_you_sub else R.string.material_you_unsupported,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = materialYouActive,
+            enabled = dynamicSupported,
+            onCheckedChange = onMaterialYou,
+        )
+    }
+    if (materialYouActive) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ColorDot(scheme.primary)
+            Spacer(Modifier.width(5.dp))
+            ColorDot(scheme.secondary)
+            Spacer(Modifier.width(5.dp))
+            ColorDot(scheme.tertiary)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.material_you_active),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+    } else {
         Text(
-            text = stringResource(R.string.theme_mode),
+            text = stringResource(R.string.palette_title),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        val modes = listOf(
-            ThemeModePref.DARK to R.string.theme_dark,
-            ThemeModePref.LIGHT to R.string.theme_light,
-            ThemeModePref.SYSTEM to R.string.theme_system,
-        )
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            modes.forEachIndexed { index, (mode, label) ->
-                SegmentedButton(
-                    selected = settings.themeMode == mode,
-                    onClick = { onThemeMode(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                    icon = {},
-                    label = {
-                        Text(
-                            text = stringResource(label),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
-        }
-        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Star, contentDescription = null, tint = scheme.primary)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.material_you), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    text = stringResource(
-                        if (dynamicSupported) R.string.material_you_sub else R.string.material_you_unsupported,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = materialYouActive,
-                enabled = dynamicSupported,
-                onCheckedChange = onMaterialYou,
+        Palettes.forEach { palette ->
+            PaletteRow(
+                palette = palette,
+                selected = settings.palette == palette.key,
+                darkTheme = darkTheme,
+                onClick = { onPalette(palette.key) },
             )
         }
-        if (materialYouActive) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ColorDot(scheme.primary)
-                Spacer(Modifier.width(5.dp))
-                ColorDot(scheme.secondary)
-                Spacer(Modifier.width(5.dp))
-                ColorDot(scheme.tertiary)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.material_you_active),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        } else {
+    }
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.amoled), style = MaterialTheme.typography.titleSmall)
             Text(
-                text = stringResource(R.string.palette_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                text = stringResource(R.string.amoled_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
             )
-            Palettes.forEach { palette ->
-                PaletteRow(
-                    palette = palette,
-                    selected = settings.palette == palette.key,
-                    darkTheme = darkTheme,
-                    onClick = { onPalette(palette.key) },
-                )
-            }
         }
-        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.amoled), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    text = stringResource(R.string.amoled_sub),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            Switch(checked = settings.amoled, onCheckedChange = onAmoled)
-        }
+        Switch(checked = settings.amoled, onCheckedChange = onAmoled)
     }
 }
 
@@ -355,7 +390,7 @@ private fun ColorDot(color: Color, size: Dp = 16.dp) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AnimationCard(
+private fun AnimationContent(
     settings: AppSettings,
     onVariant: (AnimationVariant) -> Unit,
     onSpeed: (Float) -> Unit,
@@ -364,67 +399,65 @@ private fun AnimationCard(
     onReduceMotion: (Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    SettingsCard {
-        Text(
-            text = stringResource(R.string.anim_variant),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        val variants = listOf(
-            AnimationVariant.SUBTLE to R.string.variant_subtle,
-            AnimationVariant.FULL to R.string.variant_full,
-            AnimationVariant.VIVID to R.string.variant_vivid,
-        )
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            variants.forEachIndexed { index, (variant, label) ->
-                SegmentedButton(
-                    selected = settings.variant == variant,
-                    onClick = { onVariant(variant) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = variants.size),
-                    icon = {},
-                    label = {
-                        Text(
-                            text = stringResource(label),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
+    Text(
+        text = stringResource(R.string.anim_variant),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    val variants = listOf(
+        AnimationVariant.SUBTLE to R.string.variant_subtle,
+        AnimationVariant.FULL to R.string.variant_full,
+        AnimationVariant.VIVID to R.string.variant_vivid,
+    )
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        variants.forEachIndexed { index, (variant, label) ->
+            SegmentedButton(
+                selected = settings.variant == variant,
+                onClick = { onVariant(variant) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = variants.size),
+                icon = {},
+                label = {
+                    Text(
+                        text = stringResource(label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
         }
-        SliderRow(
-            label = stringResource(R.string.anim_speed),
-            valueLabel = String.format(Locale.getDefault(), "%.1f×", settings.speed),
-            value = settings.speed,
-            range = 0.2f..2.5f,
-            onChange = onSpeed,
-        )
-        SliderRow(
-            label = stringResource(R.string.anim_intensity),
-            valueLabel = "${(settings.intensity * 100f).roundToInt()}%",
-            value = settings.intensity,
-            range = 0.3f..1.5f,
-            onChange = onIntensity,
-        )
-        SliderRow(
-            label = stringResource(R.string.anim_softness),
-            valueLabel = "${settings.softness.roundToInt()} px",
-            value = settings.softness,
-            range = 40f..140f,
-            onChange = onSoftness,
-        )
-        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.anim_reduce), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    text = stringResource(R.string.anim_reduce_sub),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            Switch(checked = settings.reduceMotion, onCheckedChange = onReduceMotion)
+    }
+    SliderRow(
+        label = stringResource(R.string.anim_speed),
+        valueLabel = String.format(Locale.getDefault(), "%.1f×", settings.speed),
+        value = settings.speed,
+        range = 0.2f..2.5f,
+        onChange = onSpeed,
+    )
+    SliderRow(
+        label = stringResource(R.string.anim_intensity),
+        valueLabel = "${(settings.intensity * 100f).roundToInt()}%",
+        value = settings.intensity,
+        range = 0.3f..1.5f,
+        onChange = onIntensity,
+    )
+    SliderRow(
+        label = stringResource(R.string.anim_softness),
+        valueLabel = "${settings.softness.roundToInt()} px",
+        value = settings.softness,
+        range = 40f..140f,
+        onChange = onSoftness,
+    )
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.anim_reduce), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(R.string.anim_reduce_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
         }
+        Switch(checked = settings.reduceMotion, onCheckedChange = onReduceMotion)
     }
 }
 
@@ -453,9 +486,8 @@ private fun SliderRow(
     }
 }
 
-
 @Composable
-private fun ModelCard(modelPath: String?, onModelPath: (String?) -> Unit) {
+private fun ModelContent(modelPath: String?, onModelPath: (String?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -482,38 +514,121 @@ private fun ModelCard(modelPath: String?, onModelPath: (String?) -> Unit) {
         }
     }
     val scheme = MaterialTheme.colorScheme
-    SettingsCard {
-        Text(
-            text = stringResource(R.string.model_current),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            text = modelPath?.let { File(it).name } ?: stringResource(R.string.model_none),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy) {
-                Text(stringResource(R.string.model_pick))
-            }
-            if (modelPath != null) {
-                TextButton(onClick = { onModelPath(null) }, enabled = !busy) {
-                    Text(stringResource(R.string.model_clear))
-                }
-            }
+    Text(
+        text = stringResource(R.string.model_current),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Text(
+        text = modelPath?.let { File(it).name } ?: stringResource(R.string.model_none),
+        style = MaterialTheme.typography.bodyMedium,
+        color = scheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy) {
+            Text(stringResource(R.string.model_pick))
         }
-        if (busy) {
-            Text(
-                text = stringResource(R.string.model_copying),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.primary,
-            )
+        if (modelPath != null) {
+            TextButton(onClick = { onModelPath(null) }, enabled = !busy) {
+                Text(stringResource(R.string.model_clear))
+            }
         }
     }
+    if (busy) {
+        Text(
+            text = stringResource(R.string.model_copying),
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.primary,
+        )
+    }
 }
+
+@Composable
+private fun GenerationContent(
+    settings: AppSettings,
+    onContextSize: (Int) -> Unit,
+    onMaxTokens: (Int) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var localContext by remember(settings.contextSize) { mutableStateOf(settings.contextSize.toFloat()) }
+    var localMaxTokens by remember(settings.maxTokens) { mutableStateOf(settings.maxTokens.toFloat()) }
+    Text(
+        text = stringResource(R.string.context_size),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Text(
+        text = stringResource(R.string.tokens_count, localContext.roundToInt()),
+        style = MaterialTheme.typography.bodyMedium,
+        color = scheme.primary,
+    )
+    Slider(
+        value = localContext,
+        onValueChange = { raw ->
+            localContext = (((raw / 1024f).roundToInt() * 1024).coerceIn(1024, 16384)).toFloat()
+        },
+        onValueChangeFinished = { onContextSize(localContext.roundToInt()) },
+        valueRange = 1024f..16384f,
+    )
+    Text(
+        text = stringResource(R.string.context_size_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = scheme.onSurfaceVariant,
+    )
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    Text(
+        text = stringResource(R.string.max_tokens),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Text(
+        text = stringResource(R.string.tokens_count, localMaxTokens.roundToInt()),
+        style = MaterialTheme.typography.bodyMedium,
+        color = scheme.primary,
+    )
+    Slider(
+        value = localMaxTokens,
+        onValueChange = { raw ->
+            localMaxTokens = (((raw / 128f).roundToInt() * 128).coerceIn(128, 4096)).toFloat()
+        },
+        onValueChangeFinished = { onMaxTokens(localMaxTokens.roundToInt()) },
+        valueRange = 128f..4096f,
+    )
+}
+
+@Composable
+private fun AboutContent() {
+    val context = LocalContext.current
+    val version = remember { appVersion(context) }
+    val scheme = MaterialTheme.colorScheme
+    Text(
+        text = stringResource(R.string.about_local),
+        style = MaterialTheme.typography.bodyMedium,
+        color = scheme.onSurfaceVariant,
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(R.string.version_label),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurface,
+        )
+        Text(
+            text = stringResource(R.string.version_format, version.first, version.second),
+            modifier = Modifier.padding(start = 12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun appVersion(context: Context): Pair<String, Long> = runCatching {
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+    (info.versionName ?: "?") to code
+}.getOrDefault("?" to 0L)
 
 private fun queryDisplayName(context: Context, uri: Uri): String? {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -523,60 +638,4 @@ private fun queryDisplayName(context: Context, uri: Uri): String? {
         }
     }
     return null
-}
-
-
-@Composable
-private fun GenerationCard(
-    settings: AppSettings,
-    onContextSize: (Int) -> Unit,
-    onMaxTokens: (Int) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    var localContext by remember(settings.contextSize) { mutableStateOf(settings.contextSize.toFloat()) }
-    var localMaxTokens by remember(settings.maxTokens) { mutableStateOf(settings.maxTokens.toFloat()) }
-    SettingsCard {
-        Text(
-            text = stringResource(R.string.context_size),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            text = stringResource(R.string.tokens_count, localContext.roundToInt()),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.primary,
-        )
-        Slider(
-            value = localContext,
-            onValueChange = { raw ->
-                localContext = (((raw / 1024f).roundToInt() * 1024).coerceIn(1024, 16384)).toFloat()
-            },
-            onValueChangeFinished = { onContextSize(localContext.roundToInt()) },
-            valueRange = 1024f..16384f,
-        )
-        Text(
-            text = stringResource(R.string.context_size_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
-        )
-        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
-        Text(
-            text = stringResource(R.string.max_tokens),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            text = stringResource(R.string.tokens_count, localMaxTokens.roundToInt()),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.primary,
-        )
-        Slider(
-            value = localMaxTokens,
-            onValueChange = { raw ->
-                localMaxTokens = (((raw / 128f).roundToInt() * 128).coerceIn(128, 4096)).toFloat()
-            },
-            onValueChangeFinished = { onMaxTokens(localMaxTokens.roundToInt()) },
-            valueRange = 128f..4096f,
-        )
-    }
 }
