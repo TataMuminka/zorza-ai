@@ -26,4 +26,5 @@ data class AppSettings(
     val modelPath: String? = null,
     val contextSize: Int = 2048,
     val maxTokens: Int = 1024,
+    val defaultSystemPrompt: String = "",
 )

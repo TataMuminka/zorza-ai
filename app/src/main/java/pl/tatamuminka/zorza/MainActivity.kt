@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import pl.tatamuminka.zorza.data.AppDatabase
+import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.engine.EngineHolder
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.settings.SettingsRepository
@@ -39,6 +41,7 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             val controller = remember { EngineHolder.controller }
+            val chatRepository = remember { ChatRepository(AppDatabase.get(applicationContext).chatDao()) }
             val modelStatus by controller.status.collectAsStateWithLifecycle()
             var showSettings by rememberSaveable { mutableStateOf(false) }
 
@@ -80,12 +83,14 @@ class MainActivity : ComponentActivity() {
                                 onIntensity = { value -> scope.launch { repository.setIntensity(value) } },
                                 onSoftness = { value -> scope.launch { repository.setSoftness(value) } },
                                 onReduceMotion = { value -> scope.launch { repository.setReduceMotion(value) } },
+                                onDefaultSystemPrompt = { value -> scope.launch { repository.setDefaultSystemPrompt(value) } },
                             )
                         } else {
                             HomeScreen(
                                 settings = settings,
                                 modelStatus = modelStatus,
                                 controller = controller,
+                                chatRepository = chatRepository,
                                 onOpenSettings = { showSettings = true },
                             )
                         }

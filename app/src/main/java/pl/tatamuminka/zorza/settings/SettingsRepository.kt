@@ -40,6 +40,7 @@ class SettingsRepository(context: Context) {
                 modelPath = prefs[Keys.MODEL_PATH]?.takeIf { it.isNotBlank() },
                 contextSize = (prefs[Keys.CONTEXT_SIZE] ?: 2048).coerceIn(1024, 16384),
                 maxTokens = (prefs[Keys.MAX_TOKENS] ?: 1024).coerceIn(128, 4096),
+                defaultSystemPrompt = prefs[Keys.DEFAULT_SYSTEM_PROMPT] ?: "",
             )
         }
 
@@ -61,6 +62,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setMaxTokens(value: Int) = store.edit { it[Keys.MAX_TOKENS] = value.coerceIn(128, 4096) }
 
+    suspend fun setDefaultSystemPrompt(value: String) = store.edit { it[Keys.DEFAULT_SYSTEM_PROMPT] = value }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -74,5 +77,6 @@ class SettingsRepository(context: Context) {
         val MODEL_PATH = stringPreferencesKey("model_path")
         val CONTEXT_SIZE = intPreferencesKey("context_size")
         val MAX_TOKENS = intPreferencesKey("max_tokens")
+        val DEFAULT_SYSTEM_PROMPT = stringPreferencesKey("default_system_prompt")
     }
 }

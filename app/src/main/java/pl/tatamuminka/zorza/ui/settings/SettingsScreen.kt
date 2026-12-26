@@ -41,6 +41,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -52,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.R
@@ -100,6 +103,7 @@ fun SettingsScreen(
     onIntensity: (Float) -> Unit,
     onSoftness: (Float) -> Unit,
     onReduceMotion: (Boolean) -> Unit,
+    onDefaultSystemPrompt: (String) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -152,6 +156,12 @@ fun SettingsScreen(
                     onIntensity = onIntensity,
                     onSoftness = onSoftness,
                     onReduceMotion = onReduceMotion,
+                )
+            }
+            CollapsibleSection(title = stringResource(R.string.section_chat)) {
+                ChatSettingsContent(
+                    settings = settings,
+                    onDefaultSystemPrompt = onDefaultSystemPrompt,
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_model)) {
@@ -638,4 +648,34 @@ private fun queryDisplayName(context: Context, uri: Uri): String? {
         }
     }
     return null
+}
+
+
+@Composable
+private fun ChatSettingsContent(
+    settings: AppSettings,
+    onDefaultSystemPrompt: (String) -> Unit,
+) {
+    var local by remember(settings.defaultSystemPrompt) { mutableStateOf(settings.defaultSystemPrompt) }
+    LaunchedEffect(local) {
+        delay(500)
+        if (local != settings.defaultSystemPrompt) onDefaultSystemPrompt(local)
+    }
+    Text(
+        text = stringResource(R.string.default_system_prompt),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    OutlinedTextField(
+        value = local,
+        onValueChange = { local = it },
+        modifier = Modifier.fillMaxWidth(),
+        minLines = 3,
+        maxLines = 6,
+    )
+    Text(
+        text = stringResource(R.string.default_system_prompt_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

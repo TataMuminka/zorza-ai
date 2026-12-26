@@ -1,0 +1,77 @@
+package pl.tatamuminka.zorza.data
+
+import kotlinx.coroutines.flow.Flow
+
+/** Persistence facade for conversations and messages. */
+class ChatRepository(private val dao: ChatDao) {
+
+    fun conversations(query: String): Flow<List<ConversationEntity>> =
+        if (query.isBlank()) dao.observeConversations() else dao.observeSearch(query.trim())
+
+    suspend fun getConversation(id: Long): ConversationEntity? = dao.getConversation(id)
+
+    suspend fun createConversation(title: String, systemPrompt: String = ""): Long {
+        val now = System.currentTimeMillis()
+        return dao.insertConversation(
+            ConversationEntity(
+                title = title,
+                systemPrompt = systemPrompt,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+    }
+
+    suspend fun addMessage(
+        conversationId: Long,
+        role: String,
+        text: String,
+        thinkSecs: Float? = null,
+        truncated: Boolean = false,
+    ): Long = dao.insertMessage(
+        MessageEntity(
+            conversationId = conversationId,
+            role = role,
+            text = text,
+            createdAt = System.currentTimeMillis(),
+            thinkSecs = thinkSecs,
+            truncated = truncated,
+        ),
+    )
+
+    suspend fun messages(conversationId: Long): List<MessageEntity> = dao.getMessages(conversationId)
+
+    suspend fun updateMessage(messageId: Long, text: String, thinkSecs: Float?, truncated: Boolean = false) =
+        dao.updateMessage(messageId, text, thinkSecs, truncated)
+
+    suspend fun rename(conversationId: Long, title: String) =
+        dao.rename(conversationId, title.trim().ifBlank { "…" })
+
+    suspend fun setPinned(conversationId: Long, pinned: Boolean) = dao.setPinned(conversationId, pinned)
+
+    suspend fun setSystemPrompt(conversationId: Long, prompt: String) =
+        dao.setSystemPrompt(conversationId, prompt.trim())
+
+    suspend fun touch(conversationId: Long) = dao.touch(conversationId, System.currentTimeMillis())
+
+    suspend fun delete(conversationId: Long) {
+        dao.deleteMessages(conversationId)
+        dao.deleteConversation(conversationId)
+    }
+
+    suspend fun exportJson(conversationId: Long): String? {
+        val conversation = dao.getConversation(conversationId) ?: return null
+        return ChatExport.encode(conversation, dao.getMessages(conversationId))
+    }
+
+    /** Imports a conversation from JSON; returns the new conversation id. */
+    suspend fun importJson(json: String): Long? {
+        val dto = ChatExport.decode(json) ?: return null
+        val id = createConversation(title = dto.title.trim().ifBlank { "…" }, systemPrompt = dto.systemPrompt)
+        dto.messages.forEach { message ->
+            val role = if (message.role == "user") "user" else "assistant"
+            addMessage(id, role, message.text, message.thinkSecs, message.truncated)
+        }
+        return id
+    }
+}

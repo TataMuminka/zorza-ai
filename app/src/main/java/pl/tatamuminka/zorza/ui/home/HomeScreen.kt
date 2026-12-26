@@ -1,5 +1,11 @@
 package pl.tatamuminka.zorza.ui.home
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -33,8 +39,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,10 +49,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -57,6 +66,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -68,6 +78,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -78,11 +89,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.R
+import pl.tatamuminka.zorza.data.ChatExport
+import pl.tatamuminka.zorza.data.ChatRepository
+import pl.tatamuminka.zorza.data.ConversationEntity
+import pl.tatamuminka.zorza.data.MessageEntity
 import pl.tatamuminka.zorza.engine.ChatTurn
 import pl.tatamuminka.zorza.engine.EngineController
 import pl.tatamuminka.zorza.engine.GenerationParams
@@ -97,6 +115,7 @@ import java.util.Locale
 import kotlin.math.sin
 
 private const val STREAM_FLUSH_NANOS = 50_000_000L
+private const val DB_SAVE_NANOS = 700_000_000L
 
 enum class AssistantPhase { Thinking, Answering, Done }
 
@@ -114,17 +133,45 @@ sealed interface UiMessage {
     }
 }
 
+private fun MessageEntity.toUiMessage(id: Long): UiMessage =
+    if (role == "user") {
+        UiMessage.User(id, text)
+    } else {
+        UiMessage.Assistant(id).apply {
+            phase = AssistantPhase.Done
+            this.text = this@toUiMessage.text
+            thinkSecs = this@toUiMessage.thinkSecs ?: 0f
+            truncated = this@toUiMessage.truncated
+        }
+    }
+
 @Composable
 fun HomeScreen(
     settings: AppSettings,
     modelStatus: ModelStatus,
     controller: EngineController,
+    chatRepository: ChatRepository,
     onOpenSettings: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val spec = variantSpec(settings.variant)
     val motionActive = rememberMotionActive(settings.reduceMotion)
     val time = rememberMotionTime(settings.speed, spec.speedBase, motionActive)
+
+    val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val conversations by chatRepository.conversations(searchQuery)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
+    var currentConversation by remember { mutableStateOf<ConversationEntity?>(null) }
+    var temporary by remember { mutableStateOf(false) }
+    val activeConversation = if (temporary) {
+        null
+    } else {
+        conversations.firstOrNull { it.id == currentConversation?.id } ?: currentConversation
+    }
 
     val messages = remember { mutableStateListOf<UiMessage>() }
     var nextId by remember { mutableLongStateOf(1L) }
@@ -133,23 +180,94 @@ fun HomeScreen(
     var contextUse by remember { mutableFloatStateOf(0.02f) }
     var replyJob by remember { mutableStateOf<Job?>(null) }
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
+    val defaultTitle = stringResource(R.string.new_chat)
+    val temporaryTitle = stringResource(R.string.temp_chat_title)
     val modelReady = modelStatus is ModelStatus.Ready
+
+    var renameTarget by remember { mutableStateOf<ConversationEntity?>(null) }
+    var promptTarget by remember { mutableStateOf<ConversationEntity?>(null) }
+    var deleteTarget by remember { mutableStateOf<ConversationEntity?>(null) }
+    var exportTargetId by remember { mutableStateOf<Long?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val id = exportTargetId
+        exportTargetId = null
+        if (uri != null && id != null) {
+            scope.launch {
+                val json = chatRepository.exportJson(id) ?: return@launch
+                writeTextToUri(context, uri, json)
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = readTextFromUri(context, uri) ?: return@launch
+                chatRepository.importJson(text)
+            }
+        }
+    }
 
     fun contextFraction(): Float {
         val nCtx = controller.engine.contextSize()
         return if (nCtx > 0) (controller.engine.tokensUsed().toFloat() / nCtx).coerceIn(0f, 1f) else 0.02f
     }
 
-    fun buildTurns(): List<ChatTurn> = buildList {
+    fun buildTurns(systemPrompt: String): List<ChatTurn> = buildList {
+        if (systemPrompt.isNotBlank()) add(ChatTurn("system", systemPrompt.trim()))
         messages.forEach { message ->
             when (message) {
                 is UiMessage.User -> add(ChatTurn("user", message.text))
                 is UiMessage.Assistant -> if (message.text.isNotEmpty()) add(ChatTurn("assistant", message.text))
             }
         }
+    }
+
+    suspend fun persistAssistant(conversationId: Long, rowId: Long?, assistant: UiMessage.Assistant) {
+        val think = assistant.thinkSecs.takeIf { it > 0f }
+        if (rowId != null) {
+            chatRepository.updateMessage(rowId, assistant.text, think, assistant.truncated)
+        } else if (assistant.text.isNotEmpty()) {
+            chatRepository.addMessage(conversationId, "assistant", assistant.text, think, assistant.truncated)
+        }
+        chatRepository.touch(conversationId)
+    }
+
+    fun cancelGeneration() {
+        controller.engine.stop()
+        replyJob?.cancel()
+        replyJob = null
+        streaming = false
+    }
+
+    fun loadConversation(conversation: ConversationEntity) {
+        cancelGeneration()
+        scope.launch {
+            val loaded = chatRepository.messages(conversation.id)
+            messages.clear()
+            nextId = 1L
+            loaded.forEach { entity -> messages.add(entity.toUiMessage(nextId++)) }
+            currentConversation = conversation
+            temporary = false
+            input = ""
+            contextUse = 0.02f
+            drawerState.close()
+        }
+    }
+
+    fun startNewChat(temporaryChat: Boolean) {
+        cancelGeneration()
+        messages.clear()
+        nextId = 1L
+        input = ""
+        contextUse = 0.02f
+        temporary = temporaryChat
+        currentConversation = null
+        scope.launch { drawerState.close() }
     }
 
     fun send(text: String) {
@@ -163,23 +281,63 @@ fun HomeScreen(
         }
         input = ""
         focusManager.clearFocus()
+        streaming = true
         messages.add(UiMessage.User(nextId++, trimmed))
         val assistant = UiMessage.Assistant(nextId++)
         messages.add(assistant)
-        streaming = true
 
-        val prompt = controller.engine.buildPrompt(buildTurns())
+        val wasTemporary = temporary
+        val existingConversationId = currentConversation?.id
+
         replyJob = scope.launch {
             listState.followBottom(messages.lastIndex)
+            var convId = existingConversationId
+            if (!wasTemporary && convId == null) {
+                convId = chatRepository.createConversation(
+                    title = ChatExport.autoTitle(trimmed).ifBlank { defaultTitle },
+                )
+                currentConversation = chatRepository.getConversation(convId)
+            }
+            var assistantRowId: Long? = null
+            if (!wasTemporary && convId != null) {
+                chatRepository.addMessage(convId, "user", trimmed)
+                // Insert the assistant row up front so a partial answer survives
+                // an app kill in the middle of streaming.
+                assistantRowId = chatRepository.addMessage(convId, "assistant", "", null, false)
+            }
+
+            val systemPrompt = if (wasTemporary) {
+                settings.defaultSystemPrompt.trim()
+            } else {
+                val ownPrompt = convId?.let { chatRepository.getConversation(it)?.systemPrompt }.orEmpty().trim()
+                ownPrompt.ifBlank { settings.defaultSystemPrompt.trim() }
+            }
+            val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+
             val started = System.nanoTime()
             var firstPiece = true
             var lastFlush = System.nanoTime()
+            var lastDbSave = System.nanoTime()
             val pending = StringBuilder()
             suspend fun flushAndFollow(follow: Boolean) {
                 if (pending.isNotEmpty()) {
                     assistant.text += pending.toString()
                     pending.clear()
                     lastFlush = System.nanoTime()
+                }
+                val now = System.nanoTime()
+                if (!wasTemporary && convId != null && assistantRowId != null &&
+                    now - lastDbSave > DB_SAVE_NANOS && assistant.text.isNotEmpty()
+                ) {
+                    lastDbSave = now
+                    runCatching {
+                        chatRepository.updateMessage(
+                            assistantRowId,
+                            assistant.text,
+                            assistant.thinkSecs.takeIf { it > 0f },
+                            truncated = false,
+                        )
+                    }
                 }
                 if (follow) {
                     withFrameNanos { } // let the new text be laid out first
@@ -213,8 +371,14 @@ fun HomeScreen(
                 assistant.truncated = controller.engine.finishReason() == 1
                 assistant.phase = AssistantPhase.Done
                 contextUse = contextFraction()
+                if (!wasTemporary && convId != null) {
+                    withContext(NonCancellable) { persistAssistant(convId, assistantRowId, assistant) }
+                }
             } catch (cancelled: CancellationException) {
                 assistant.phase = AssistantPhase.Done
+                if (!wasTemporary && convId != null) {
+                    withContext(NonCancellable) { persistAssistant(convId, assistantRowId, assistant) }
+                }
                 throw cancelled
             } catch (error: Throwable) {
                 assistant.phase = AssistantPhase.Done
@@ -228,7 +392,6 @@ fun HomeScreen(
     fun stop() {
         controller.engine.stop()
         replyJob?.cancel()
-        replyJob = null
         streaming = false
         val last = messages.lastOrNull()
         if (last is UiMessage.Assistant && last.phase != AssistantPhase.Done) {
@@ -236,75 +399,156 @@ fun HomeScreen(
         }
     }
 
-    fun newChat() {
-        controller.engine.stop()
-        replyJob?.cancel()
-        replyJob = null
-        streaming = false
-        messages.clear()
-        input = ""
-        contextUse = 0.02f
+    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+
+    val titleText = when {
+        temporary -> temporaryTitle
+        activeConversation != null -> activeConversation.title.ifBlank { defaultTitle }
+        else -> defaultTitle
     }
 
-    Box(Modifier.fillMaxSize().background(scheme.background)) {
-        AuroraBackground(
-            settings = settings,
-            time = time,
-            scroll = {
-                listState.firstVisibleItemIndex * 600f + listState.firstVisibleItemScrollOffset
-            },
-            modifier = Modifier.matchParentSize(),
-        )
-        Column(Modifier.fillMaxSize()) {
-            ChatTopBar(
-                hasMessages = messages.isNotEmpty(),
-                modelStatus = modelStatus,
-                onOpenSettings = onOpenSettings,
-                onNewChat = ::newChat,
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ChatDrawerContent(
+                conversations = conversations,
+                currentConversationId = if (temporary) null else currentConversation?.id,
+                searchQuery = searchQuery,
+                onSearchQuery = { searchQuery = it },
+                onOpenConversation = ::loadConversation,
+                onNewChat = { startNewChat(false) },
+                onNewTemporaryChat = { startNewChat(true) },
+                onOpenSettings = {
+                    scope.launch { drawerState.close() }
+                    onOpenSettings()
+                },
+                onRename = { renameTarget = it },
+                onEditPrompt = { promptTarget = it },
+                onTogglePin = { conversation ->
+                    scope.launch { chatRepository.setPinned(conversation.id, !conversation.pinned) }
+                },
+                onShare = { conversation ->
+                    scope.launch {
+                        val msgs = chatRepository.messages(conversation.id)
+                        shareText(context, ChatExport.toMarkdown(conversation.title, msgs))
+                    }
+                },
+                onExport = { conversation ->
+                    exportTargetId = conversation.id
+                    exportLauncher.launch("zorza-${conversation.id}.json")
+                },
+                onImport = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                onDelete = { deleteTarget = it },
             )
-            ContextBar(fraction = contextUse, modifier = Modifier.padding(horizontal = 16.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (messages.isEmpty()) {
-                    EmptyState(settings = settings, time = time, onSuggestion = ::send)
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        items(items = messages, key = { it.id }) { message ->
-                            when (message) {
-                                is UiMessage.User -> UserBubble(message.text, settings.reduceMotion)
-                                is UiMessage.Assistant -> AssistantBlock(message, settings)
+        },
+    ) {
+        Box(Modifier.fillMaxSize().background(scheme.background)) {
+            AuroraBackground(
+                settings = settings,
+                time = time,
+                scroll = {
+                    listState.firstVisibleItemIndex * 600f + listState.firstVisibleItemScrollOffset
+                },
+                modifier = Modifier.matchParentSize(),
+            )
+            Column(Modifier.fillMaxSize()) {
+                ChatTopBar(
+                    title = titleText,
+                    modelStatus = modelStatus,
+                    onOpenDrawer = { scope.launch { drawerState.open() } },
+                    onNewChat = { startNewChat(false) },
+                )
+                ContextBar(fraction = contextUse, modifier = Modifier.padding(horizontal = 16.dp))
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (messages.isEmpty()) {
+                        EmptyState(settings = settings, time = time, onSuggestion = ::send)
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            items(items = messages, key = { it.id }) { message ->
+                                when (message) {
+                                    is UiMessage.User -> UserBubble(message.text, settings.reduceMotion)
+                                    is UiMessage.Assistant -> AssistantBlock(message, settings)
+                                }
                             }
                         }
                     }
                 }
+                if (!modelReady) {
+                    ModelHint(status = modelStatus, onClick = onOpenSettings)
+                }
+                Composer(
+                    input = input,
+                    onInput = { input = it },
+                    streaming = streaming,
+                    sendEnabled = modelReady,
+                    modelStatus = modelStatus,
+                    onSend = { send(input) },
+                    onStop = ::stop,
+                    settings = settings,
+                    time = time,
+                )
             }
-            if (!modelReady) {
-                ModelHint(status = modelStatus, onClick = onOpenSettings)
-            }
-            Composer(
-                input = input,
-                onInput = { input = it },
-                streaming = streaming,
-                sendEnabled = modelReady,
-                modelStatus = modelStatus,
-                onSend = { send(input) },
-                onStop = ::stop,
-                settings = settings,
-                time = time,
-            )
         }
+    }
+
+    renameTarget?.let { target ->
+        RenameConversationDialog(
+            conversation = target,
+            onDismiss = { renameTarget = null },
+            onConfirm = { newTitle ->
+                scope.launch {
+                    chatRepository.rename(target.id, newTitle)
+                    if (currentConversation?.id == target.id) {
+                        currentConversation = chatRepository.getConversation(target.id)
+                    }
+                }
+            },
+        )
+    }
+    promptTarget?.let { target ->
+        SystemPromptDialog(
+            conversation = target,
+            onDismiss = { promptTarget = null },
+            onConfirm = { newPrompt ->
+                scope.launch {
+                    chatRepository.setSystemPrompt(target.id, newPrompt)
+                    if (currentConversation?.id == target.id) {
+                        currentConversation = chatRepository.getConversation(target.id)
+                    }
+                }
+            },
+        )
+    }
+    deleteTarget?.let { target ->
+        DeleteConversationDialog(
+            conversation = target,
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                scope.launch {
+                    chatRepository.delete(target.id)
+                    if (currentConversation?.id == target.id) {
+                        cancelGeneration()
+                        messages.clear()
+                        currentConversation = null
+                        temporary = false
+                        nextId = 1L
+                    }
+                }
+            },
+        )
     }
 }
 
 @Composable
 private fun ChatTopBar(
-    hasMessages: Boolean,
+    title: String,
     modelStatus: ModelStatus,
-    onOpenSettings: () -> Unit,
+    onOpenDrawer: () -> Unit,
     onNewChat: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -318,12 +562,12 @@ private fun ChatTopBar(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.open_settings), tint = scheme.onSurface)
+        IconButton(onClick = onOpenDrawer) {
+            Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.menu), tint = scheme.onSurface)
         }
         Column(Modifier.weight(1f)) {
             Text(
-                text = stringResource(if (hasMessages) R.string.chat_title else R.string.new_chat),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -768,7 +1012,6 @@ private fun Composer(
     }
 }
 
-
 /** True when the list is scrolled to (or within [thresholdPx] of) the bottom. */
 private fun LazyListState.isAtBottom(thresholdPx: Float = 64f): Boolean {
     val info = layoutInfo
@@ -802,4 +1045,23 @@ private suspend fun LazyListState.followBottom(lastIndex: Int) {
     if (delta > 0) {
         animateScrollBy(delta.toFloat(), animationSpec = tween(durationMillis = 110, easing = LinearEasing))
     }
+}
+
+private fun writeTextToUri(context: Context, uri: Uri, text: String) {
+    runCatching {
+        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+    }
+}
+
+private fun readTextFromUri(context: Context, uri: Uri): String? =
+    runCatching {
+        context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+    }.getOrNull()
+
+private fun shareText(context: Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(send, null))
 }

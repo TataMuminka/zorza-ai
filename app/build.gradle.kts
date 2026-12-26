@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
 }
 
 val appVersionName = providers.gradleProperty("zorza.versionName").getOrElse("0.1")
@@ -107,6 +109,11 @@ dependencies {
     // Pinned to the versions present in the local Gradle cache (BOM asks for 1.4.0).
     implementation(libs.savedstate.compose)
     implementation(libs.okio)
+
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)

@@ -71,4 +71,33 @@
     <string name="version_format">%1$s (%2$d)</string>
     <string name="section_about">About</string>
     <string name="about_local">Local AI model client. No account, no telemetry, no network permissions.</string>
+    <string name="temp_chat">Temporary</string>
+    <string name="temp_chat_title">Temporary chat</string>
+    <string name="search_conversations">Search chats</string>
+    <string name="no_conversations">No chats</string>
+    <string name="more">More</string>
+    <string name="rename_chat">Rename</string>
+    <string name="system_prompt">System prompt</string>
+    <string name="pin_chat">Pin</string>
+    <string name="unpin_chat">Unpin</string>
+    <string name="share_chat">Share</string>
+    <string name="export_json">Export JSON</string>
+    <string name="import_json">Import JSON</string>
+    <string name="delete_chat">Delete</string>
+    <string name="delete_confirm_title">Delete chat?</string>
+    <string name="delete_confirm_text">This cannot be undone.</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="prompt_presets">Presets</string>
+    <string name="preset_assistant_name">Assistant</string>
+    <string name="preset_assistant_prompt">You are a helpful assistant. Answer concisely and clearly.</string>
+    <string name="preset_translator_name">Translator</string>
+    <string name="preset_translator_prompt">You are a translator. Translate faithfully, keeping meaning and tone.</string>
+    <string name="preset_programmer_name">Programmer</string>
+    <string name="preset_programmer_prompt">You are an experienced programmer. Answer with code blocks and a short explanation.</string>
+    <string name="system_prompt_hint">Empty = use the default prompt from Settings.</string>
+    <string name="section_chat">Chat</string>
+    <string name="default_system_prompt">Default system prompt</string>
+    <string name="default_system_prompt_hint">Used when a chat has no own prompt.</string>
+    <string name="menu">Menu</string>
 </resources>

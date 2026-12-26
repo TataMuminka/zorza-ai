@@ -1,0 +1,74 @@
+package pl.tatamuminka.zorza.data
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class ExportedMessage(
+    val role: String,
+    val text: String,
+    val thinkSecs: Float? = null,
+    val truncated: Boolean = false,
+)
+
+@Serializable
+data class ExportedConversation(
+    val formatVersion: Int = 1,
+    val title: String,
+    val systemPrompt: String = "",
+    val messages: List<ExportedMessage> = emptyList(),
+)
+
+/** JSON export/import and Markdown sharing of conversations. */
+object ChatExport {
+
+    private val json = Json {
+        prettyPrint = true
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    fun encode(conversation: ConversationEntity, messages: List<MessageEntity>): String {
+        val dto = ExportedConversation(
+            title = conversation.title,
+            systemPrompt = conversation.systemPrompt,
+            messages = messages.map {
+                ExportedMessage(
+                    role = it.role,
+                    text = it.text,
+                    thinkSecs = it.thinkSecs,
+                    truncated = it.truncated,
+                )
+            },
+        )
+        return json.encodeToString(ExportedConversation.serializer(), dto)
+    }
+
+    fun decode(text: String): ExportedConversation? =
+        runCatching { json.decodeFromString(ExportedConversation.serializer(), text) }
+            .getOrNull()
+            ?.takeIf { it.title.isNotBlank() || it.messages.isNotEmpty() }
+
+    fun toMarkdown(title: String, messages: List<MessageEntity>): String = buildString {
+        append("# ").append(title.ifBlank { "Rozmowa" }).append("\n\n")
+        messages.forEach { message ->
+            if (message.role == "user") {
+                append("**Użytkownik:**\n\n")
+            } else {
+                append("**Asystent:**\n\n")
+            }
+            append(message.text.trim()).append("\n\n")
+        }
+    }
+
+    /**
+     * Builds a short conversation title from the first line of the first user
+     * message. Returns an empty string when there is nothing to derive.
+     */
+    fun autoTitle(text: String, maxLength: Int = 48): String {
+        val firstLine = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val collapsed = firstLine.replace(Regex("\\s+"), " ").trim()
+        if (collapsed.isEmpty()) return ""
+        return if (collapsed.length <= maxLength) collapsed else collapsed.take(maxLength - 1).trimEnd() + "…"
+    }
+}

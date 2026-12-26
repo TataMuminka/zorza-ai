@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9 — 2026-12-26
+
+- Pamięć rozmów (Room): rozmowy i wiadomości zapisywane w bazie, wczytywane po restarcie.
+- Szuflada z listą rozmów: nowa rozmowa, przełączanie, wyszukiwanie (tytuły i treść), zmiana nazwy, przypinanie, usuwanie.
+- Automatyczny tytuł rozmowy z pierwszej wiadomości; porządek wg przypięcia i ostatniej aktywności.
+- Prompt systemowy: domyślny w Ustawieniach → „Rozmowa” + prompt per rozmowa (dialog z szablonami: Asystent, Tłumacz, Programista).
+- Rozmowa tymczasowa (bez zapisu, tylko w pamięci).
+- Udostępnianie rozmowy (Markdown), eksport/import JSON (SAF).
+- Wersja 0.9, versionCode 9.
+
 ## 0.8 — 2026-12-26
 
 - Ustawienia: każda sekcja jest zwijana/rozwijana (animowany nagłówek ze strzałką), domyślnie rozwinięta jest tylko „Wygląd”.

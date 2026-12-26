@@ -68,4 +68,33 @@
     <string name="version_format">%1$s (%2$d)</string>
     <string name="section_about">O aplikacji</string>
     <string name="about_local">Klient lokalnych modeli AI. Brak konta, telemetrii i uprawnień sieciowych.</string>
+    <string name="temp_chat">Tymczasowa</string>
+    <string name="temp_chat_title">Rozmowa tymczasowa</string>
+    <string name="search_conversations">Szukaj rozmów</string>
+    <string name="no_conversations">Brak rozmów</string>
+    <string name="more">Więcej</string>
+    <string name="rename_chat">Zmień nazwę</string>
+    <string name="system_prompt">Prompt systemowy</string>
+    <string name="pin_chat">Przypnij</string>
+    <string name="unpin_chat">Odepnij</string>
+    <string name="share_chat">Udostępnij</string>
+    <string name="export_json">Eksportuj JSON</string>
+    <string name="import_json">Importuj JSON</string>
+    <string name="delete_chat">Usuń</string>
+    <string name="delete_confirm_title">Usunąć rozmowę?</string>
+    <string name="delete_confirm_text">Tej operacji nie można cofnąć.</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Anuluj</string>
+    <string name="prompt_presets">Szablony</string>
+    <string name="preset_assistant_name">Asystent</string>
+    <string name="preset_assistant_prompt">Jesteś pomocnym asystentem. Odpowiadaj zwięźle i rzeczowo.</string>
+    <string name="preset_translator_name">Tłumacz</string>
+    <string name="preset_translator_prompt">Jesteś tłumaczem. Tłumacz teksty wiernie, zachowując znaczenie i ton.</string>
+    <string name="preset_programmer_name">Programista</string>
+    <string name="preset_programmer_prompt">Jesteś doświadczonym programistą. Odpowiadaj kodem w blokach z krótkim wyjaśnieniem.</string>
+    <string name="system_prompt_hint">Pusty = użyj domyślnego promptu z ustawień.</string>
+    <string name="section_chat">Rozmowa</string>
+    <string name="default_system_prompt">Domyślny prompt systemowy</string>
+    <string name="default_system_prompt_hint">Używany, gdy rozmowa nie ma własnego promptu.</string>
+    <string name="menu">Menu</string>
 </resources>
