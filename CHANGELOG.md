@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6 — 2026-12-26
+
+- Pasek kontekstu z opisem: po lewej „Kontekst: N” (użyte tokeny), po prawej „Zostało: M” (wolne tokeny) — między tytułem rozmowy a paskiem.
+- Czytelniejsze komunikaty błędów sieciowych przy pobieraniu modeli (błąd DNS, timeout, brak połączenia).
+- Wersja 1.6, versionCode 16.
+
 ## 1.5 — 2026-12-26
 
 - Orba zostaje na pustym czacie także przy wyłączonym „Ekranie powitalnym” (przełącznik ukrywa teraz tylko powitanie i podpowiedzi).

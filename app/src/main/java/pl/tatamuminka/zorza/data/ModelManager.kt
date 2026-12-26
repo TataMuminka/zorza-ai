@@ -19,9 +19,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import java.security.MessageDigest
+import pl.tatamuminka.zorza.R
 import pl.tatamuminka.zorza.engine.ChatTurn
 import pl.tatamuminka.zorza.engine.EngineConfig
 import pl.tatamuminka.zorza.engine.GenerationParams
@@ -202,7 +206,7 @@ class ModelManager(private val appContext: Context) {
                 setStatus(key, DownloadStatus.Failed("Anulowano"))
                 throw cancelled
             } catch (error: Throwable) {
-                setStatus(key, DownloadStatus.Failed(error.message ?: "Błąd pobierania"))
+                setStatus(key, DownloadStatus.Failed(friendlyError(error)))
             } finally {
                 jobs.remove(key)
             }
@@ -239,7 +243,7 @@ class ModelManager(private val appContext: Context) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                _benchmarks.update { it + (model.path to BenchmarkState.Failed(error.message ?: "Błąd")) }
+                _benchmarks.update { it + (model.path to BenchmarkState.Failed(friendlyError(error))) }
             } finally {
                 engine.unload()
             }
@@ -257,6 +261,13 @@ class ModelManager(private val appContext: Context) {
 
     private fun setStatus(key: String, status: DownloadStatus) {
         _downloads.update { it + (key to status) }
+    }
+
+    private fun friendlyError(error: Throwable): String = when (error) {
+        is UnknownHostException -> appContext.getString(R.string.error_dns)
+        is SocketTimeoutException -> appContext.getString(R.string.error_timeout)
+        is ConnectException -> appContext.getString(R.string.error_connect)
+        else -> error.message ?: appContext.getString(R.string.error_download_generic)
     }
 
     private suspend fun downloadWithResume(url: String, part: File, key: String) {

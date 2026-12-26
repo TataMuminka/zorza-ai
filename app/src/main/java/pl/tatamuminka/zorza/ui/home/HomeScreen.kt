@@ -245,7 +245,12 @@ fun HomeScreen(
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                     onNewChat = { startNewChat(false) },
                 )
-                ContextBar(fraction = session.contextUse, modifier = Modifier.padding(horizontal = 16.dp))
+                ContextBar(
+                    fraction = session.contextUse,
+                    usedTokens = session.contextTokens,
+                    limitTokens = if (session.contextLimit > 0) session.contextLimit else settings.contextSize,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (session.messages.isEmpty()) {
                         EmptyState(settings = settings, time = time, onSuggestion = { session.send(it) })
@@ -377,25 +382,50 @@ private fun ChatTopBar(
 }
 
 @Composable
-private fun ContextBar(fraction: Float, modifier: Modifier = Modifier) {
+private fun ContextBar(
+    fraction: Float,
+    usedTokens: Int,
+    limitTokens: Int,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
     val animated by animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 600),
         label = "contextBar",
     )
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(2.dp)
-            .clip(RoundedCornerShape(1.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-    ) {
+    val remaining = (limitTokens - usedTokens).coerceAtLeast(0)
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.context_used_label, usedTokens),
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.context_left_label, remaining),
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
         Box(
             Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(animated)
-                .background(MaterialTheme.colorScheme.primary),
-        )
+                .fillMaxWidth()
+                .height(2.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(scheme.onSurface.copy(alpha = 0.10f)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(animated)
+                    .background(scheme.primary),
+            )
+        }
     }
 }
 

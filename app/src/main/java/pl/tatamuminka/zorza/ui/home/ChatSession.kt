@@ -75,6 +75,8 @@ class ChatSession(
     var streaming by mutableStateOf(false)
     var input by mutableStateOf("")
     var contextUse by mutableFloatStateOf(0.02f)
+    var contextTokens by mutableIntStateOf(0)
+    var contextLimit by mutableIntStateOf(0)
     var currentConversation by mutableStateOf<ConversationEntity?>(null)
     var temporary by mutableStateOf(false)
 
@@ -94,7 +96,10 @@ class ChatSession(
 
     fun contextFraction(): Float {
         val nCtx = controller.engine.contextSize()
-        return if (nCtx > 0) (controller.engine.tokensUsed().toFloat() / nCtx).coerceIn(0f, 1f) else 0.02f
+        val used = controller.engine.tokensUsed()
+        contextLimit = nCtx
+        contextTokens = used
+        return if (nCtx > 0) (used.toFloat() / nCtx).coerceIn(0f, 1f) else 0.02f
     }
 
     private fun buildTurns(systemPrompt: String): List<ChatTurn> = buildList {
@@ -136,6 +141,8 @@ class ChatSession(
             conversationModelPath = conversation.modelPath
             input = ""
             contextUse = 0.02f
+            contextTokens = 0
+            contextLimit = controller.engine.contextSize()
             followRequests.tryEmit(Unit)
         }
     }
@@ -146,6 +153,8 @@ class ChatSession(
         nextId = 1L
         input = ""
         contextUse = 0.02f
+        contextTokens = 0
+        contextLimit = controller.engine.contextSize()
         temporary = temporaryChat
         currentConversation = null
         conversationModelPath = null

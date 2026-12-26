@@ -129,4 +129,10 @@
     <string name="benchmark_running">Testing…</string>
     <string name="benchmark_result">%1$s tok/s (%2$d tokens)</string>
     <string name="models_offline_note">Offline build — model downloads are disabled. Add a GGUF file in Settings → Model.</string>
+    <string name="context_used_label">Context: %1$d</string>
+    <string name="context_left_label">Left: %1$d</string>
+    <string name="error_dns">Cannot reach huggingface.co (DNS error). Check internet, VPN, Private DNS or the Network permission for the app.</string>
+    <string name="error_timeout">Connection timed out — check your internet.</string>
+    <string name="error_connect">No network connection.</string>
+    <string name="error_download_generic">Download failed</string>
 </resources>

@@ -126,4 +126,10 @@
     <string name="benchmark_running">Testuję…</string>
     <string name="benchmark_result">%1$s tok/s (%2$d tokenów)</string>
     <string name="models_offline_note">Wersja offline — pobieranie modeli jest wyłączone. Dodaj plik GGUF w Ustawieniach → Model.</string>
+    <string name="context_used_label">Kontekst: %1$d</string>
+    <string name="context_left_label">Zostało: %1$d</string>
+    <string name="error_dns">Nie można połączyć z huggingface.co (błąd DNS). Sprawdź internet, VPN, Prywatny DNS lub uprawnienie „Sieć” aplikacji.</string>
+    <string name="error_timeout">Przekroczono czas połączenia — sprawdź internet.</string>
+    <string name="error_connect">Brak połączenia z siecią.</string>
+    <string name="error_download_generic">Błąd pobierania</string>
 </resources>
