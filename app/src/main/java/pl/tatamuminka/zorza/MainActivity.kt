@@ -23,7 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import pl.tatamuminka.zorza.engine.EngineController
+import pl.tatamuminka.zorza.engine.EngineHolder
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.settings.SettingsRepository
 import pl.tatamuminka.zorza.ui.home.HomeScreen
@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val scope = rememberCoroutineScope()
             val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
-            val controller = remember { EngineController() }
+            val controller = remember { EngineHolder.controller }
             val modelStatus by controller.status.collectAsStateWithLifecycle()
             var showSettings by rememberSaveable { mutableStateOf(false) }
 

@@ -31,9 +31,15 @@ struct Session {
     int max_tokens = 0;
     bool generating = false;
     std::atomic<bool> stop{false};
+    std::atomic<bool> abort{false};
     std::string pending_bytes;
     std::mutex mutex;
 };
+
+bool session_abort_callback(void * data) {
+    auto * s = static_cast<Session *>(data);
+    return s != nullptr && (s->stop.load() || s->abort.load());
+}
 
 std::once_flag g_backend_once;
 
@@ -163,26 +169,30 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeLoadModel(
         return 0;
     }
 
+    auto * session = new Session();
+
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = static_cast<uint32_t>(n_ctx);
     cparams.n_batch = 256;
     cparams.n_ubatch = 128;
     cparams.n_threads = n_threads;
     cparams.n_threads_batch = n_threads_batch;
+    cparams.abort_callback = session_abort_callback;
+    cparams.abort_callback_data = session;
 
     llama_context * ctx = llama_init_from_model(model, cparams);
     if (ctx == nullptr) {
         LOGE("failed to create context for: %s", path.c_str());
         llama_model_free(model);
+        delete session;
         return 0;
     }
 
-    auto * session = new Session();
     session->model = model;
     session->ctx = ctx;
     session->vocab = llama_model_get_vocab(model);
     session->n_ctx = static_cast<int>(llama_n_ctx(ctx));
-    LOGI("model loaded: %s, n_ctx=%d", path.c_str(), session->n_ctx);
+    LOGI("model loaded: %s, n_ctx=%d, threads=%d/%d", path.c_str(), session->n_ctx, n_threads, n_threads_batch);
     return reinterpret_cast<jlong>(session);
 }
 
@@ -265,6 +275,7 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGeneration(
     std::lock_guard<std::mutex> lock(s->mutex);
     s->generating = false;
     s->stop.store(false);
+    s->abort.store(false);
     free_sampler(s);
     s->pending_bytes.clear();
 
@@ -293,9 +304,12 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGeneration(
         LOGI("prompt truncated to %d tokens", n);
     }
 
+    LOGI("generation start: prompt_tokens=%d, max_tokens=%d, n_ctx=%d", n, max_tokens, s->n_ctx);
+
     llama_memory_clear(llama_get_memory(s->ctx), true);
     int pos = 0;
     if (!decode_tokens(s, tokens.data(), n, pos, /*want_logits*/ true)) {
+        LOGE("prompt decode failed (tokens=%d, n_ctx=%d)", n, s->n_ctx);
         return JNI_FALSE;
     }
     s->n_past = pos;
@@ -345,6 +359,7 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeNextToken(JNIEnv * env, jobje
 
         int pos = s->n_past;
         if (!decode_tokens(s, &token, 1, pos, /*want_logits*/ true)) {
+            LOGE("decode failed: generated=%d, n_past=%d, n_ctx=%d", s->generated, s->n_past, s->n_ctx);
             s->generating = false;
             return nullptr;
         }
@@ -361,5 +376,8 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeNextToken(JNIEnv * env, jobje
 extern "C" JNIEXPORT void JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStopGeneration(JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
     Session * s = session_from(handle);
-    if (s != nullptr) s->stop.store(true);
+    if (s != nullptr) {
+        s->stop.store(true);
+        s->abort.store(true);
+    }
 }

@@ -30,12 +30,21 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
     }
 
     fun load(scope: CoroutineScope, path: String?) {
-        loadJob?.cancel()
+        val current = _status.value
         if (path.isNullOrBlank()) {
+            if (current is ModelStatus.None && !engine.isLoaded) return
+            loadJob?.cancel()
             engine.unload()
             _status.value = ModelStatus.None
             return
         }
+        // Recomposition/rotation must not reload a model that is already loaded.
+        if ((current is ModelStatus.Ready && current.path == path && engine.isLoaded) ||
+            (current is ModelStatus.Loading && current.path == path && loadJob?.isActive == true)
+        ) {
+            return
+        }
+        loadJob?.cancel()
         _status.value = ModelStatus.Loading(path)
         loadJob = scope.launch(Dispatchers.IO) {
             val threads = LlamaEngine.defaultThreads()
@@ -49,4 +58,9 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
             }
         }
     }
+}
+
+/** Process-wide engine instance: survives activity recreation (rotation). */
+object EngineHolder {
+    val controller: EngineController by lazy { EngineController() }
 }

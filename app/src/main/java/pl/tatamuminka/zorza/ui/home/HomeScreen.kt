@@ -93,6 +93,8 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.sin
 
+private const val STREAM_FLUSH_NANOS = 50_000_000L
+
 enum class AssistantPhase { Thinking, Answering, Done }
 
 sealed interface UiMessage {
@@ -163,6 +165,15 @@ fun HomeScreen(
             listState.scrollToItem(messages.lastIndex)
             val started = System.nanoTime()
             var firstPiece = true
+            var lastFlush = System.nanoTime()
+            val pending = StringBuilder()
+            fun flush() {
+                if (pending.isNotEmpty()) {
+                    assistant.text += pending.toString()
+                    pending.clear()
+                    lastFlush = System.nanoTime()
+                }
+            }
             try {
                 controller.engine.generate(prompt, GenerationParams()).collect { piece ->
                     if (firstPiece) {
@@ -171,9 +182,17 @@ fun HomeScreen(
                         contextUse = 0.11f
                         firstPiece = false
                     }
-                    assistant.text += piece
-                    listState.scrollToItem(messages.lastIndex)
+                    pending.append(piece)
+                    // UI refresh at most ~20 times per second: parsing markdown and
+                    // relayout on every single token is too heavy for a phone.
+                    val now = System.nanoTime()
+                    if (now - lastFlush >= STREAM_FLUSH_NANOS || piece.contains('\n')) {
+                        flush()
+                        listState.scrollToItem(messages.lastIndex)
+                    }
                 }
+                flush()
+                listState.scrollToItem(messages.lastIndex)
                 if (assistant.phase == AssistantPhase.Thinking) {
                     assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
                 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4 — 2026-12-26
+
+- Odporność generowania: callback przerwania dekodowania (Stop działa także w trakcie długiego kroku modelu), diagnostyka w logcat (liczba tokenów promptu, błąd dekodowania).
+- Silnik jako singleton procesu — obrót ekranu nie ładuje modelu po raz drugi i nie dubluje pamięci.
+- Odświeżanie odpowiedzi w UI ograniczone do ~20 razy/s (mniejsze obciążenie telefonu przy streamingu).
+- Wersja 0.4, versionCode 4.
+
 ## 0.3 — 2026-12-26
 
 - Renderowanie Markdown w odpowiedziach modelu: akapity, nagłówki, listy punktowane i numerowane (z wcięciami), cytaty, linie podziału.
