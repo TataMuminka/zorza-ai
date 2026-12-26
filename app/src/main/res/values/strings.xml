@@ -19,6 +19,7 @@
     <string name="new_chat_action">New chat</string>
     <string name="thinking_now">Thinking…</string>
     <string name="thinking_done">Thinking (%1$s s)</string>
+    <string name="copy">Copy</string>
     <string name="assistant_header">Assistant · now</string>
 
     <!-- Model -->

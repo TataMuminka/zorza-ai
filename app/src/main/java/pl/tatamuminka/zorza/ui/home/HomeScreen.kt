@@ -88,6 +88,7 @@ import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.ui.anim.rememberMotionActive
 import pl.tatamuminka.zorza.ui.anim.rememberMotionTime
 import pl.tatamuminka.zorza.ui.anim.variantSpec
+import pl.tatamuminka.zorza.ui.markdown.MarkdownContent
 import java.io.File
 import java.util.Locale
 import kotlin.math.sin
@@ -143,7 +144,9 @@ fun HomeScreen(
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || streaming) return
-        if (!modelReady) {
+        // Read live engine state (not the composition-time `modelReady`) so a
+        // long-lived callback never acts on a stale status.
+        if (controller.status.value !is ModelStatus.Ready) {
             onOpenSettings()
             return
         }
@@ -470,10 +473,9 @@ private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings) {
             AssistantPhase.Answering, AssistantPhase.Done -> ThinkingCollapsed(msg.thinkSecs)
         }
         if (msg.text.isNotEmpty()) {
-            Text(
+            MarkdownContent(
                 text = msg.text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = scheme.onSurface,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         msg.error?.let { error ->

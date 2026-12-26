@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3 — 2026-12-26
+
+- Renderowanie Markdown w odpowiedziach modelu: akapity, nagłówki, listy punktowane i numerowane (z wcięciami), cytaty, linie podziału.
+- Styl inline: pogrubienie, kursywa, przekreślenie, kod w linii, linki.
+- Bloki kodu jako karty z etykietą języka, przewijaniem poziomym i przyciskiem „Kopiuj”.
+- Parser Markdown bez zależności zewnętrznych + testy jednostkowe.
+- Wersja 0.3, versionCode 3.
+
 ## 0.2 — 2026-12-26
 
 - Silnik llama.cpp (v1.1.1) jako natywny moduł JNI (`libzorza_llama.so`), ABI arm64-v8a + x86_64 w jednym APK.
