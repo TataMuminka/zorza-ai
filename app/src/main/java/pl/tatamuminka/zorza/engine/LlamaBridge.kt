@@ -37,4 +37,6 @@ internal object LlamaBridge {
     external fun nativeNextToken(handle: Long): String?
 
     external fun nativeStopGeneration(handle: Long)
+
+    external fun nativeFinishReason(handle: Long): Int
 }

@@ -14,7 +14,7 @@ data class EngineConfig(
 )
 
 data class GenerationParams(
-    val maxTokens: Int = 512,
+    val maxTokens: Int = 1024,
     val temperature: Float = 0.8f,
     val topK: Int = 40,
     val topP: Float = 0.95f,
@@ -103,6 +103,12 @@ class LlamaEngine {
     fun stop() {
         val h = handle
         if (h != 0L) LlamaBridge.nativeStopGeneration(h)
+    }
+
+    /** 0 = end of turn, 1 = max token limit reached, 2 = stopped or failed. */
+    fun finishReason(): Int {
+        val h = handle
+        return if (h == 0L) 0 else LlamaBridge.nativeFinishReason(h)
     }
 
     companion object {

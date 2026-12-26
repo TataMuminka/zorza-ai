@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -107,6 +109,7 @@ sealed interface UiMessage {
         var thinkSecs by mutableFloatStateOf(0f)
         var text by mutableStateOf("")
         var error by mutableStateOf<String?>(null)
+        var truncated by mutableStateOf(false)
     }
 }
 
@@ -162,16 +165,20 @@ fun HomeScreen(
 
         val prompt = controller.engine.buildPrompt(buildTurns())
         replyJob = scope.launch {
-            listState.scrollToItem(messages.lastIndex)
+            listState.scrollToEnd(messages.lastIndex)
             val started = System.nanoTime()
             var firstPiece = true
             var lastFlush = System.nanoTime()
             val pending = StringBuilder()
-            fun flush() {
+            suspend fun flushAndFollow(follow: Boolean) {
                 if (pending.isNotEmpty()) {
                     assistant.text += pending.toString()
                     pending.clear()
                     lastFlush = System.nanoTime()
+                }
+                if (follow) {
+                    withFrameNanos { } // let the new text be laid out first
+                    listState.scrollToEnd(messages.lastIndex)
                 }
             }
             try {
@@ -182,20 +189,20 @@ fun HomeScreen(
                         contextUse = 0.11f
                         firstPiece = false
                     }
+                    val follow = listState.isAtBottom()
                     pending.append(piece)
                     // UI refresh at most ~20 times per second: parsing markdown and
                     // relayout on every single token is too heavy for a phone.
                     val now = System.nanoTime()
                     if (now - lastFlush >= STREAM_FLUSH_NANOS || piece.contains('\n')) {
-                        flush()
-                        listState.scrollToItem(messages.lastIndex)
+                        flushAndFollow(follow)
                     }
                 }
-                flush()
-                listState.scrollToItem(messages.lastIndex)
+                flushAndFollow(listState.isAtBottom())
                 if (assistant.phase == AssistantPhase.Thinking) {
                     assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
                 }
+                assistant.truncated = controller.engine.finishReason() == 1
                 assistant.phase = AssistantPhase.Done
                 contextUse = 0.14f
             } catch (cancelled: CancellationException) {
@@ -504,6 +511,13 @@ private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings) {
                 color = scheme.error,
             )
         }
+        if (msg.truncated) {
+            Text(
+                text = stringResource(R.string.answer_limit_reached),
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant,
+            )
+        }
         if (msg.phase == AssistantPhase.Answering) {
             Caret(settings.reduceMotion)
         }
@@ -744,4 +758,29 @@ private fun Composer(
             }
         }
     }
+}
+
+
+/** True when the list is scrolled to (or within [thresholdPx] of) the bottom. */
+private fun LazyListState.isAtBottom(thresholdPx: Float = 64f): Boolean {
+    val info = layoutInfo
+    if (info.totalItemsCount == 0) return true
+    val last = info.visibleItemsInfo.lastOrNull() ?: return true
+    return last.index == info.totalItemsCount - 1 &&
+        last.offset + last.size <= info.viewportEndOffset + thresholdPx
+}
+
+/**
+ * Scrolls so the *end* of the last item is visible. Plain scrollToItem(index)
+ * aligns the item's top to the viewport top, which stops following long answers.
+ */
+private suspend fun LazyListState.scrollToEnd(lastIndex: Int) {
+    if (lastIndex < 0) return
+    scrollToItem(lastIndex)
+    withFrameNanos { }
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull { it.index == lastIndex } ?: return
+    val viewport = info.viewportEndOffset - info.viewportStartOffset
+    val overflow = last.size - viewport
+    if (overflow > 0) scrollToItem(lastIndex, overflow)
 }

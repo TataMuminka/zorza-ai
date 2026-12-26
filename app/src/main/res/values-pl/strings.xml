@@ -18,6 +18,7 @@
     <string name="new_chat_action">Nowa rozmowa</string>
     <string name="thinking_now">Myślę…</string>
     <string name="thinking_done">Myślenie (%1$s s)</string>
+    <string name="answer_limit_reached">Odpowiedź przerwana — osiągnięto limit długości.</string>
     <string name="copy">Kopiuj</string>
     <string name="assistant_header">Asystent · teraz</string>
 

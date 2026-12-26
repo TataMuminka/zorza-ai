@@ -29,6 +29,7 @@ struct Session {
     int n_past = 0;
     int generated = 0;
     int max_tokens = 0;
+    int finish_reason = 0; // 0 = eog/unknown, 1 = max_tokens limit reached, 2 = stopped/failed
     bool generating = false;
     std::atomic<bool> stop{false};
     std::atomic<bool> abort{false};
@@ -319,6 +320,7 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGeneration(
 
     s->generated = 0;
     s->max_tokens = max_tokens;
+    s->finish_reason = 0;
     s->generating = true;
     return JNI_TRUE;
 }
@@ -333,12 +335,14 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeNextToken(JNIEnv * env, jobje
 
     for (;;) {
         if (s->stop.load() || s->generated >= s->max_tokens) {
+            s->finish_reason = s->generated >= s->max_tokens ? 1 : 2;
             s->generating = false;
             return nullptr;
         }
 
         const llama_token token = llama_sampler_sample(s->sampler, s->ctx, -1);
         if (token == LLAMA_TOKEN_NULL || llama_vocab_is_eog(s->vocab, token)) {
+            s->finish_reason = token == LLAMA_TOKEN_NULL ? 2 : 0;
             s->generating = false;
             return nullptr;
         }
@@ -360,6 +364,7 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeNextToken(JNIEnv * env, jobje
         int pos = s->n_past;
         if (!decode_tokens(s, &token, 1, pos, /*want_logits*/ true)) {
             LOGE("decode failed: generated=%d, n_past=%d, n_ctx=%d", s->generated, s->n_past, s->n_ctx);
+            s->finish_reason = 2;
             s->generating = false;
             return nullptr;
         }
@@ -380,4 +385,10 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStopGeneration(JNIEnv * /*env
         s->stop.store(true);
         s->abort.store(true);
     }
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeFinishReason(JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
+    Session * s = session_from(handle);
+    return s == nullptr ? 0 : s->finish_reason;
 }

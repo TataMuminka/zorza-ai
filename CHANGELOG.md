@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5 — 2026-12-26
+
+- Naprawa auto-przewijania: czat podąża za końcem długiej odpowiedzi (wcześniej przewijanie zatrzymywało się na początku wiadomości, gdy odpowiedź przekroczyła wysokość ekranu); nie przewija, gdy użytkownik sam odsunął widok od dołu.
+- Dłuższe odpowiedzi: limit tokenów podniesiony z 512 do 1024; gdy odpowiedź zostanie przerwana limitem, pod treścią pojawia się informacja.
+- Silnik raportuje powód zakończenia generowania (koniec tury / limit / przerwanie).
+- Wersja 0.5, versionCode 5.
+
 ## 0.4 — 2026-12-26
 
 - Odporność generowania: callback przerwania dekodowania (Stop działa także w trakcie długiego kroku modelu), diagnostyka w logcat (liczba tokenów promptu, błąd dekodowania).
