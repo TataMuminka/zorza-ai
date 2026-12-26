@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2 — 2026-12-26
+
+- Material You liczy paletę bezpośrednio z kolorów tapety (WallpaperManager), zamiast polegać tylko na statycznych zasobach systemowych — działa też na ROM-ach, gdzie kolory dynamiczne systemu nie reagują na tapetę.
+- Odświeżanie kolorów po powrocie do aplikacji (zmiana tapety w tle).
+- Wersja 1.2, versionCode 12.
+
 ## 1.1 — 2026-12-26
 
 - Nowy motyw kolorystyczny „Zorza” — paleta z pierwotnego prototypu (fiolet Material You: #D0BCFF, #CCC2DC, #EFB8C8 w ciemnym; #6750A4, #625B71, #7D5260 w jasnym), ustawiona jako domyślna.
