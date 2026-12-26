@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9 — 2026-12-26
+
+- Katalog polecanych modeli: dodano polski Muszka Instruct 1.5B v1.0 (Q6_K, 1,3 GB, kontekst 8192, ≥ 4 GB RAM).
+- Wersja 1.9, versionCode 19.
+
 ## 1.8 — 2026-12-26
 
 - Orba jest teraz stałym elementem każdej wiadomości asystenta (zamiast prostokątnego chipu „Myślenie”): myśli, „mówi” podczas pisania (puls, fale, pierścienie) i zostaje po zakończeniu jako spokojna, nieruchoma ikona; czas myślenia jako drobny tekst obok nagłówka.

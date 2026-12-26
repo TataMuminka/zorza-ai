@@ -84,6 +84,15 @@ object RecommendedModels {
             minRamGb = 4,
         ),
         RecommendedModel(
+            id = "muszka-1.5b",
+            title = "Muszka 1.5B",
+            description = "Polski, mały i szybki (Q6_K, 8192 ctx)",
+            repo = "Fibogacci/muszka-instruct-1.5b-v1.0-GGUF",
+            fileName = "muszka-instruct-1.5b-v1.0-Q6_K.gguf",
+            approxBytes = 1_313_116_256L,
+            minRamGb = 4,
+        ),
+        RecommendedModel(
             id = "gemma3-1b",
             title = "Gemma 3 1B",
             description = "Mały; polski podstawowy",
