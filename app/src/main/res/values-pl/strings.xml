@@ -132,4 +132,15 @@
     <string name="error_timeout">Przekroczono czas połączenia — sprawdź internet.</string>
     <string name="error_connect">Brak połączenia z siecią.</string>
     <string name="error_download_generic">Błąd pobierania</string>
+    <string name="sampling_title">Parametry próbkowania</string>
+    <string name="preset_balanced">Zbalansowany</string>
+    <string name="preset_precise">Precyzyjny</string>
+    <string name="preset_creative">Kreatywny</string>
+    <string name="param_temperature">Temperatura</string>
+    <string name="param_top_p">Top-P</string>
+    <string name="param_top_k">Top-K</string>
+    <string name="param_min_p">Min-P</string>
+    <string name="param_repeat">Kara powtórzeń</string>
+    <string name="action_regenerate">Ponów</string>
+    <string name="action_continue">Kontynuuj</string>
 </resources>

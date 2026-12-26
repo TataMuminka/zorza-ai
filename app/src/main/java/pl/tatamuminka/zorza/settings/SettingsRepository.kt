@@ -42,6 +42,11 @@ class SettingsRepository(context: Context) {
                 maxTokens = (prefs[Keys.MAX_TOKENS] ?: 1024).coerceIn(128, 4096),
                 defaultSystemPrompt = prefs[Keys.DEFAULT_SYSTEM_PROMPT] ?: "",
                 showWelcome = prefs[Keys.SHOW_WELCOME] ?: true,
+                temperature = (prefs[Keys.TEMPERATURE] ?: 0.8f).coerceIn(0f, 2f),
+                topP = (prefs[Keys.TOP_P] ?: 0.95f).coerceIn(0.1f, 1f),
+                topK = (prefs[Keys.TOP_K] ?: 40).coerceIn(0, 100),
+                minP = (prefs[Keys.MIN_P] ?: 0.05f).coerceIn(0f, 0.5f),
+                repeatPenalty = (prefs[Keys.REPEAT_PENALTY] ?: 1.1f).coerceIn(1f, 1.5f),
             )
         }
 
@@ -67,6 +72,12 @@ class SettingsRepository(context: Context) {
 
     suspend fun setShowWelcome(value: Boolean) = store.edit { it[Keys.SHOW_WELCOME] = value }
 
+    suspend fun setTemperature(value: Float) = store.edit { it[Keys.TEMPERATURE] = value.coerceIn(0f, 2f) }
+    suspend fun setTopP(value: Float) = store.edit { it[Keys.TOP_P] = value.coerceIn(0.1f, 1f) }
+    suspend fun setTopK(value: Int) = store.edit { it[Keys.TOP_K] = value.coerceIn(0, 100) }
+    suspend fun setMinP(value: Float) = store.edit { it[Keys.MIN_P] = value.coerceIn(0f, 0.5f) }
+    suspend fun setRepeatPenalty(value: Float) = store.edit { it[Keys.REPEAT_PENALTY] = value.coerceIn(1f, 1.5f) }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -82,5 +93,10 @@ class SettingsRepository(context: Context) {
         val MAX_TOKENS = intPreferencesKey("max_tokens")
         val DEFAULT_SYSTEM_PROMPT = stringPreferencesKey("default_system_prompt")
         val SHOW_WELCOME = booleanPreferencesKey("show_welcome")
+        val TEMPERATURE = floatPreferencesKey("temperature")
+        val TOP_P = floatPreferencesKey("top_p")
+        val TOP_K = intPreferencesKey("top_k")
+        val MIN_P = floatPreferencesKey("min_p")
+        val REPEAT_PENALTY = floatPreferencesKey("repeat_penalty")
     }
 }

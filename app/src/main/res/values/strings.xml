@@ -135,4 +135,15 @@
     <string name="error_timeout">Connection timed out — check your internet.</string>
     <string name="error_connect">No network connection.</string>
     <string name="error_download_generic">Download failed</string>
+    <string name="sampling_title">Sampling parameters</string>
+    <string name="preset_balanced">Balanced</string>
+    <string name="preset_precise">Precise</string>
+    <string name="preset_creative">Creative</string>
+    <string name="param_temperature">Temperature</string>
+    <string name="param_top_p">Top-P</string>
+    <string name="param_top_k">Top-K</string>
+    <string name="param_min_p">Min-P</string>
+    <string name="param_repeat">Repeat penalty</string>
+    <string name="action_regenerate">Regenerate</string>
+    <string name="action_continue">Continue</string>
 </resources>

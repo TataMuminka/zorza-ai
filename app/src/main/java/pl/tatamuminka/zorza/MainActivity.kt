@@ -101,6 +101,11 @@ class MainActivity : ComponentActivity() {
                                 onOpenModelManager = { screenName = Screen.MODELS.name },
                                 onShowWelcome = { value -> scope.launch { repository.setShowWelcome(value) } },
                                 onImportJson = { json -> scope.launch { chatRepository.importJson(json) } },
+                                onTemperature = { value -> scope.launch { repository.setTemperature(value) } },
+                                onTopP = { value -> scope.launch { repository.setTopP(value) } },
+                                onTopK = { value -> scope.launch { repository.setTopK(value) } },
+                                onMinP = { value -> scope.launch { repository.setMinP(value) } },
+                                onRepeatPenalty = { value -> scope.launch { repository.setRepeatPenalty(value) } },
                             )
 
                             Screen.MODELS -> ModelManagerScreen(

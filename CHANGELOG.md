@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10 — 2026-12-26
+
+- Etap 3 (część 1): parametry próbkowania w Ustawieniach → Generowanie — temperatura, Top-P, Top-K, Min-P, kara powtórzeń + presety (Zbalansowany, Precyzyjny, Kreatywny); Min-P przekazane do llama.cpp.
+- Obsługa modeli rozumujących: treść w znacznikach myślenia jest oddzielana od odpowiedzi i pokazywana w rozwijanym bloku „Myślenie (x s)”; zapis w bazie (migracja DB v3).
+- Akcje pod ostatnią odpowiedzią: „Ponów” (regeneracja) oraz „Kontynuuj” po przerwaniu limitem długości.
+- Dobór wątków wg rdzeni wydajnych (cpufreq) + log diagnostyki backendu llama.cpp przy ładowaniu modelu.
+- Wersja 1.10, versionCode 20.
+
 ## 1.9 — 2026-12-26
 
 - Katalog polecanych modeli: dodano polski Muszka Instruct 1.5B v1.0 (Q6_K, 1,3 GB, kontekst 8192, ≥ 4 GB RAM).

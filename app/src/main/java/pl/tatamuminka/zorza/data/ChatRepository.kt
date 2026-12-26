@@ -33,6 +33,7 @@ class ChatRepository(private val dao: ChatDao) {
         text: String,
         thinkSecs: Float? = null,
         truncated: Boolean = false,
+        thinkText: String? = null,
     ): Long = dao.insertMessage(
         MessageEntity(
             conversationId = conversationId,
@@ -41,13 +42,21 @@ class ChatRepository(private val dao: ChatDao) {
             createdAt = System.currentTimeMillis(),
             thinkSecs = thinkSecs,
             truncated = truncated,
+            thinkText = thinkText,
         ),
     )
 
     suspend fun messages(conversationId: Long): List<MessageEntity> = dao.getMessages(conversationId)
 
-    suspend fun updateMessage(messageId: Long, text: String, thinkSecs: Float?, truncated: Boolean = false) =
-        dao.updateMessage(messageId, text, thinkSecs, truncated)
+    suspend fun updateMessage(
+        messageId: Long,
+        text: String,
+        thinkSecs: Float?,
+        truncated: Boolean = false,
+        thinkText: String? = null,
+    ) = dao.updateMessage(messageId, text, thinkSecs, truncated, thinkText)
+
+    suspend fun deleteMessage(messageId: Long) = dao.deleteMessage(messageId)
 
     suspend fun rename(conversationId: Long, title: String) =
         dao.rename(conversationId, title.trim().ifBlank { "…" })

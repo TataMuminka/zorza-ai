@@ -19,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -108,6 +111,11 @@ fun SettingsScreen(
     onOpenModelManager: () -> Unit,
     onShowWelcome: (Boolean) -> Unit,
     onImportJson: (String) -> Unit,
+    onTemperature: (Float) -> Unit,
+    onTopP: (Float) -> Unit,
+    onTopK: (Int) -> Unit,
+    onMinP: (Float) -> Unit,
+    onRepeatPenalty: (Float) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -181,6 +189,11 @@ fun SettingsScreen(
                     settings = settings,
                     onContextSize = onContextSize,
                     onMaxTokens = onMaxTokens,
+                    onTemperature = onTemperature,
+                    onTopP = onTopP,
+                    onTopK = onTopK,
+                    onMinP = onMinP,
+                    onRepeatPenalty = onRepeatPenalty,
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_language)) {
@@ -587,11 +600,17 @@ private fun ModelContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GenerationContent(
     settings: AppSettings,
     onContextSize: (Int) -> Unit,
     onMaxTokens: (Int) -> Unit,
+    onTemperature: (Float) -> Unit,
+    onTopP: (Float) -> Unit,
+    onTopK: (Int) -> Unit,
+    onMinP: (Float) -> Unit,
+    onRepeatPenalty: (Float) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var localContext by remember(settings.contextSize) { mutableStateOf(settings.contextSize.toFloat()) }
@@ -638,6 +657,101 @@ private fun GenerationContent(
         onValueChangeFinished = { onMaxTokens(localMaxTokens.roundToInt()) },
         valueRange = 128f..4096f,
     )
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    Text(
+        text = stringResource(R.string.sampling_title),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        AssistChip(
+            onClick = {
+                onTemperature(0.8f); onTopP(0.95f); onTopK(40); onMinP(0.05f); onRepeatPenalty(1.1f)
+            },
+            label = { Text(stringResource(R.string.preset_balanced)) },
+        )
+        AssistChip(
+            onClick = {
+                onTemperature(0.3f); onTopP(0.9f); onTopK(20); onMinP(0.08f); onRepeatPenalty(1.1f)
+            },
+            label = { Text(stringResource(R.string.preset_precise)) },
+        )
+        AssistChip(
+            onClick = {
+                onTemperature(1.15f); onTopP(0.98f); onTopK(60); onMinP(0.02f); onRepeatPenalty(1.05f)
+            },
+            label = { Text(stringResource(R.string.preset_creative)) },
+        )
+    }
+    ParamSlider(
+        label = stringResource(R.string.param_temperature),
+        value = settings.temperature,
+        range = 0f..2f,
+        display = { String.format(Locale.getDefault(), "%.2f", it) },
+        onChange = onTemperature,
+    )
+    ParamSlider(
+        label = stringResource(R.string.param_top_p),
+        value = settings.topP,
+        range = 0.5f..1f,
+        display = { String.format(Locale.getDefault(), "%.2f", it) },
+        onChange = onTopP,
+    )
+    ParamSlider(
+        label = stringResource(R.string.param_top_k),
+        value = settings.topK.toFloat(),
+        range = 0f..100f,
+        display = { it.roundToInt().toString() },
+        onChange = { onTopK(it.roundToInt()) },
+    )
+    ParamSlider(
+        label = stringResource(R.string.param_min_p),
+        value = settings.minP,
+        range = 0f..0.3f,
+        display = { String.format(Locale.getDefault(), "%.2f", it) },
+        onChange = onMinP,
+    )
+    ParamSlider(
+        label = stringResource(R.string.param_repeat),
+        value = settings.repeatPenalty,
+        range = 1f..1.5f,
+        display = { String.format(Locale.getDefault(), "%.2f", it) },
+        onChange = onRepeatPenalty,
+    )
+}
+
+@Composable
+private fun ParamSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    display: (Float) -> String,
+    onChange: (Float) -> Unit,
+) {
+    var local by remember(value) { mutableStateOf(value) }
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = display(local),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = local.coerceIn(range.start, range.endInclusive),
+            onValueChange = { local = it },
+            onValueChangeFinished = { onChange(local) },
+            valueRange = range,
+        )
+    }
 }
 
 @Composable

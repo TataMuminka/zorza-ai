@@ -49,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
@@ -264,7 +265,15 @@ fun HomeScreen(
                             items(items = session.messages, key = { it.id }) { message ->
                                 when (message) {
                                     is UiMessage.User -> UserBubble(message.text, settings.reduceMotion)
-                                    is UiMessage.Assistant -> AssistantBlock(message, settings, time)
+                                    is UiMessage.Assistant -> AssistantBlock(
+                                        msg = message,
+                                        settings = settings,
+                                        time = time,
+                                        showActions = !session.streaming &&
+                                            message.id == session.messages.lastOrNull()?.id,
+                                        onRegenerate = { session.regenerate(message.id) },
+                                        onContinue = { session.continueAnswer(message.id) },
+                                    )
                                 }
                             }
                         }
@@ -553,8 +562,16 @@ private fun UserBubble(text: String, reduceMotion: Boolean) {
 }
 
 @Composable
-private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings, time: State<Float>) {
+private fun AssistantBlock(
+    msg: UiMessage.Assistant,
+    settings: AppSettings,
+    time: State<Float>,
+    showActions: Boolean,
+    onRegenerate: () -> Unit,
+    onContinue: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
+    var thinkExpanded by remember(msg.id) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().enterFromBottom(settings.reduceMotion),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -568,23 +585,52 @@ private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings, time
                 animated = msg.phase != AssistantPhase.Done,
                 animateAppear = msg.phase != AssistantPhase.Done,
             )
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.assistant_header),
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.onSurfaceVariant,
                 )
-                if (msg.phase != AssistantPhase.Thinking && msg.thinkSecs > 0f) {
-                    Text(
-                        text = stringResource(
-                            R.string.thinking_done,
-                            String.format(Locale.getDefault(), "%.1f", msg.thinkSecs),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
+                if (msg.phase != AssistantPhase.Thinking && (msg.thinkSecs > 0f || msg.thinkText.isNotEmpty())) {
+                    val timeText = stringResource(
+                        R.string.thinking_done,
+                        String.format(Locale.getDefault(), "%.1f", msg.thinkSecs),
                     )
+                    if (msg.thinkText.isNotEmpty()) {
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { thinkExpanded = !thinkExpanded }
+                                .padding(end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(timeText, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                            Icon(
+                                Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer { rotationZ = if (thinkExpanded) 180f else 0f },
+                            )
+                        }
+                    } else {
+                        Text(timeText, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                    }
                 }
             }
+        }
+        if (thinkExpanded && msg.thinkText.isNotEmpty()) {
+            Text(
+                text = msg.thinkText,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(scheme.surfaceContainer.copy(alpha = 0.6f))
+                    .padding(10.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
         }
         if (msg.text.isNotEmpty()) {
             MarkdownContent(
@@ -608,6 +654,14 @@ private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings, time
         }
         if (msg.phase == AssistantPhase.Answering) {
             Caret(settings.reduceMotion)
+        }
+        if (showActions && msg.phase == AssistantPhase.Done) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onRegenerate) { Text(stringResource(R.string.action_regenerate)) }
+                if (msg.truncated) {
+                    TextButton(onClick = onContinue) { Text(stringResource(R.string.action_continue)) }
+                }
+            }
         }
     }
 }

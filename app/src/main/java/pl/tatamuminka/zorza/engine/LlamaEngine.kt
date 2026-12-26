@@ -18,6 +18,7 @@ data class GenerationParams(
     val temperature: Float = 0.8f,
     val topK: Int = 40,
     val topP: Float = 0.95f,
+    val minP: Float = 0.05f,
     val repeatPenalty: Float = 1.1f,
 )
 
@@ -86,6 +87,7 @@ class LlamaEngine {
             params.temperature,
             params.topK,
             params.topP,
+            params.minP,
             params.repeatPenalty,
         )
         check(started) { "Generation failed to start" }
@@ -120,6 +122,22 @@ class LlamaEngine {
     companion object {
         fun nativeVersion(): String = LlamaBridge.nativeVersion()
 
-        fun defaultThreads(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
+        /**
+         * Picks the number of fast cores (big/medium) from cpufreq: generation is
+         * fastest when it stays off the little efficiency cores.
+         */
+        fun defaultThreads(): Int {
+            val cores = Runtime.getRuntime().availableProcessors()
+            val freqs = (0 until cores).mapNotNull { index ->
+                runCatching {
+                    java.io.File("/sys/devices/system/cpu/cpu$index/cpufreq/cpuinfo_max_freq")
+                        .readText().trim().toLong()
+                }.getOrNull()
+            }
+            if (freqs.isEmpty()) return (cores / 2).coerceIn(2, 6)
+            val max = freqs.max()
+            val fast = freqs.count { it >= max * 0.75 }
+            return fast.coerceIn(2, 8)
+        }
     }
 }

@@ -22,6 +22,7 @@ import pl.tatamuminka.zorza.data.ChatExport
 import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.ConversationEntity
 import pl.tatamuminka.zorza.data.MessageEntity
+import pl.tatamuminka.zorza.data.ThinkParser
 import pl.tatamuminka.zorza.engine.ChatTurn
 import pl.tatamuminka.zorza.engine.EngineController
 import pl.tatamuminka.zorza.engine.GenerationParams
@@ -42,8 +43,10 @@ sealed interface UiMessage {
         var phase by mutableStateOf(AssistantPhase.Thinking)
         var thinkSecs by mutableFloatStateOf(0f)
         var text by mutableStateOf("")
+        var thinkText by mutableStateOf("")
         var error by mutableStateOf<String?>(null)
         var truncated by mutableStateOf(false)
+        var dbMessageId: Long? = null
     }
 }
 
@@ -55,7 +58,9 @@ internal fun MessageEntity.toUiMessage(id: Long): UiMessage =
             phase = AssistantPhase.Done
             this.text = this@toUiMessage.text
             thinkSecs = this@toUiMessage.thinkSecs ?: 0f
+            thinkText = this@toUiMessage.thinkText.orEmpty()
             truncated = this@toUiMessage.truncated
+            dbMessageId = this@toUiMessage.id
         }
     }
 
@@ -82,6 +87,7 @@ class ChatSession(
 
     /** Per-conversation model override (null = use the default model from settings). */
     var conversationModelPath by mutableStateOf<String?>(null)
+
     private var replyJob: Job? = null
 
     /** Emitted when the UI should follow the growing answer to the bottom. */
@@ -94,7 +100,7 @@ class ChatSession(
 
     private val defaultTitle: String get() = appContext.getString(R.string.new_chat)
 
-    fun contextFraction(): Float {
+    fun refreshContextUsage(): Float {
         val nCtx = controller.engine.contextSize()
         val used = controller.engine.tokensUsed()
         contextLimit = nCtx
@@ -102,22 +108,35 @@ class ChatSession(
         return if (nCtx > 0) (used.toFloat() / nCtx).coerceIn(0f, 1f) else 0.02f
     }
 
-    private fun buildTurns(systemPrompt: String): List<ChatTurn> = buildList {
+    private fun buildTurns(systemPrompt: String, excludeAssistantId: Long? = null): List<ChatTurn> = buildList {
         if (systemPrompt.isNotBlank()) add(ChatTurn("system", systemPrompt.trim()))
         messages.forEach { message ->
             when (message) {
                 is UiMessage.User -> add(ChatTurn("user", message.text))
-                is UiMessage.Assistant -> if (message.text.isNotEmpty()) add(ChatTurn("assistant", message.text))
+                is UiMessage.Assistant -> {
+                    if (message.id != excludeAssistantId && message.text.isNotEmpty()) {
+                        add(ChatTurn("assistant", message.text))
+                    }
+                }
             }
         }
     }
 
+    private suspend fun resolveSystemPrompt(convId: Long?, wasTemporary: Boolean): String =
+        if (wasTemporary) {
+            settings.defaultSystemPrompt.trim()
+        } else {
+            val own = convId?.let { chatRepository.getConversation(it)?.systemPrompt }.orEmpty().trim()
+            own.ifBlank { settings.defaultSystemPrompt.trim() }
+        }
+
     private suspend fun persistAssistant(conversationId: Long, rowId: Long?, assistant: UiMessage.Assistant) {
         val think = assistant.thinkSecs.takeIf { it > 0f }
+        val thinkText = assistant.thinkText.takeIf { it.isNotEmpty() }
         if (rowId != null) {
-            chatRepository.updateMessage(rowId, assistant.text, think, assistant.truncated)
-        } else if (assistant.text.isNotEmpty()) {
-            chatRepository.addMessage(conversationId, "assistant", assistant.text, think, assistant.truncated)
+            chatRepository.updateMessage(rowId, assistant.text, think, assistant.truncated, thinkText)
+        } else if (assistant.text.isNotEmpty() || thinkText != null) {
+            chatRepository.addMessage(conversationId, "assistant", assistant.text, think, assistant.truncated, thinkText)
         }
         chatRepository.touch(conversationId)
     }
@@ -178,7 +197,6 @@ class ChatSession(
 
         val wasTemporary = temporary
         val existingConversationId = currentConversation?.id
-        val currentSettings = settings
 
         replyJob = scope.launch {
             if (follow) followRequests.tryEmit(Unit)
@@ -195,86 +213,153 @@ class ChatSession(
                 chatRepository.addMessage(convId, "user", trimmed)
                 // Insert the assistant row up front so a partial answer survives
                 // an app kill in the middle of streaming.
-                assistantRowId = chatRepository.addMessage(convId, "assistant", "", null, false)
+                assistantRowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
+                assistant.dbMessageId = assistantRowId
             }
-
-            val systemPrompt = if (wasTemporary) {
-                currentSettings.defaultSystemPrompt.trim()
-            } else {
-                val ownPrompt = convId?.let { chatRepository.getConversation(it)?.systemPrompt }.orEmpty().trim()
-                ownPrompt.ifBlank { currentSettings.defaultSystemPrompt.trim() }
-            }
+            val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
             val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+            runReply(assistant, wasTemporary, convId, assistantRowId, prompt, rawPrefix = "")
+        }
+    }
 
-            val started = System.nanoTime()
-            var firstPiece = true
-            var lastFlush = System.nanoTime()
-            var lastDbSave = System.nanoTime()
-            val pending = StringBuilder()
-            suspend fun flushAndFollow(followBottom: Boolean) {
-                if (pending.isNotEmpty()) {
-                    assistant.text += pending.toString()
-                    pending.clear()
-                    lastFlush = System.nanoTime()
-                }
-                val now = System.nanoTime()
-                if (!wasTemporary && convId != null && assistantRowId != null &&
-                    now - lastDbSave > DB_SAVE_NANOS && assistant.text.isNotEmpty()
-                ) {
-                    lastDbSave = now
-                    runCatching {
-                        chatRepository.updateMessage(
-                            assistantRowId,
-                            assistant.text,
-                            assistant.thinkSecs.takeIf { it > 0f },
-                            truncated = false,
-                        )
-                    }
-                }
-                if (followBottom) followRequests.tryEmit(Unit)
+    /** Regenerates the last assistant answer (same prompt, new generation). */
+    fun regenerate(assistantId: Long) {
+        if (streaming) return
+        val index = messages.indexOfFirst { it.id == assistantId }
+        if (index < 0 || index != messages.lastIndex) return
+        val old = messages[index] as? UiMessage.Assistant ?: return
+        val wasTemporary = temporary
+        val convId = if (wasTemporary) null else currentConversation?.id
+        replyJob = scope.launch {
+            old.dbMessageId?.let { rowId ->
+                if (!wasTemporary) runCatching { chatRepository.deleteMessage(rowId) }
             }
-            try {
-                controller.engine.generate(
-                    prompt,
-                    GenerationParams(maxTokens = currentSettings.maxTokens),
-                ).collect { piece ->
-                    if (firstPiece) {
-                        assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
-                        assistant.phase = AssistantPhase.Answering
-                        contextUse = contextFraction()
-                        firstPiece = false
-                    }
-                    val followPiece = isAtBottomProvider()
-                    pending.append(piece)
-                    // UI refresh at most ~20 times per second: parsing markdown and
-                    // relayout on every single token is too heavy for a phone.
-                    val now = System.nanoTime()
-                    if (now - lastFlush >= STREAM_FLUSH_NANOS || piece.contains('\n')) {
-                        flushAndFollow(followPiece)
-                    }
+            messages.removeAt(index)
+            val assistant = UiMessage.Assistant(nextId++)
+            messages.add(assistant)
+            var rowId: Long? = null
+            if (!wasTemporary && convId != null) {
+                rowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
+                assistant.dbMessageId = rowId
+            }
+            val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
+            val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+            streaming = true
+            runReply(assistant, wasTemporary, convId, rowId, prompt, rawPrefix = "")
+        }
+    }
+
+    /** Continues an answer that was cut off by the token limit. */
+    fun continueAnswer(assistantId: Long) {
+        if (streaming) return
+        val assistant = messages.firstOrNull { it.id == assistantId } as? UiMessage.Assistant ?: return
+        if (assistant.phase != AssistantPhase.Done) return
+        val wasTemporary = temporary
+        val convId = if (wasTemporary) null else currentConversation?.id
+        replyJob = scope.launch {
+            val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
+            val turns = buildTurns(systemPrompt, excludeAssistantId = assistant.id)
+            val prefix = assistant.text
+            val prompt = controller.engine.buildPrompt(turns) + prefix
+            assistant.phase = AssistantPhase.Answering
+            assistant.truncated = false
+            streaming = true
+            runReply(assistant, wasTemporary, convId, assistant.dbMessageId, prompt, rawPrefix = prefix)
+        }
+    }
+
+    private suspend fun runReply(
+        assistant: UiMessage.Assistant,
+        wasTemporary: Boolean,
+        convId: Long?,
+        rowId: Long?,
+        prompt: String,
+        rawPrefix: String,
+    ) {
+        val settingsSnapshot = settings
+        val raw = StringBuilder(rawPrefix)
+        val started = System.nanoTime()
+        var firstPiece = true
+        var lastFlush = System.nanoTime()
+        var lastDbSave = System.nanoTime()
+        val pending = StringBuilder()
+
+        suspend fun flushAndFollow(follow: Boolean) {
+            if (pending.isNotEmpty()) {
+                raw.append(pending)
+                pending.setLength(0)
+                val split = ThinkParser.split(raw.toString())
+                assistant.thinkText = split.think
+                assistant.text = split.answer
+                lastFlush = System.nanoTime()
+            }
+            val now = System.nanoTime()
+            if (!wasTemporary && convId != null && rowId != null &&
+                now - lastDbSave > DB_SAVE_NANOS &&
+                (assistant.text.isNotEmpty() || assistant.thinkText.isNotEmpty())
+            ) {
+                lastDbSave = now
+                runCatching {
+                    chatRepository.updateMessage(
+                        rowId,
+                        assistant.text,
+                        assistant.thinkSecs.takeIf { it > 0f },
+                        truncated = false,
+                        thinkText = assistant.thinkText.takeIf { it.isNotEmpty() },
+                    )
                 }
-                flushAndFollow(isAtBottomProvider())
-                if (assistant.phase == AssistantPhase.Thinking) {
+            }
+            if (follow) followRequests.tryEmit(Unit)
+        }
+
+        try {
+            controller.engine.generate(
+                prompt,
+                GenerationParams(
+                    maxTokens = settingsSnapshot.maxTokens,
+                    temperature = settingsSnapshot.temperature,
+                    topK = settingsSnapshot.topK,
+                    topP = settingsSnapshot.topP,
+                    minP = settingsSnapshot.minP,
+                    repeatPenalty = settingsSnapshot.repeatPenalty,
+                ),
+            ).collect { piece ->
+                if (firstPiece) {
                     assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
+                    assistant.phase = AssistantPhase.Answering
+                    contextUse = refreshContextUsage()
+                    firstPiece = false
                 }
-                assistant.truncated = controller.engine.finishReason() == 1
-                assistant.phase = AssistantPhase.Done
-                contextUse = contextFraction()
-                if (!wasTemporary && convId != null) {
-                    withContext(NonCancellable) { persistAssistant(convId, assistantRowId, assistant) }
+                val follow = isAtBottomProvider()
+                pending.append(piece)
+                // UI refresh at most ~20 times per second: parsing markdown and
+                // relayout on every single token is too heavy for a phone.
+                val now = System.nanoTime()
+                if (now - lastFlush >= STREAM_FLUSH_NANOS || piece.contains('\n')) {
+                    flushAndFollow(follow)
                 }
-            } catch (cancelled: CancellationException) {
-                assistant.phase = AssistantPhase.Done
-                if (!wasTemporary && convId != null) {
-                    withContext(NonCancellable) { persistAssistant(convId, assistantRowId, assistant) }
-                }
-                throw cancelled
-            } catch (error: Throwable) {
-                assistant.phase = AssistantPhase.Done
-                assistant.error = error.message ?: "Error"
-            } finally {
-                streaming = false
             }
+            flushAndFollow(isAtBottomProvider())
+            if (assistant.phase == AssistantPhase.Thinking) {
+                assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
+            }
+            assistant.truncated = controller.engine.finishReason() == 1
+            assistant.phase = AssistantPhase.Done
+            contextUse = refreshContextUsage()
+            if (!wasTemporary && convId != null) {
+                withContext(NonCancellable) { persistAssistant(convId, rowId, assistant) }
+            }
+        } catch (cancelled: CancellationException) {
+            assistant.phase = AssistantPhase.Done
+            if (!wasTemporary && convId != null) {
+                withContext(NonCancellable) { persistAssistant(convId, rowId, assistant) }
+            }
+            throw cancelled
+        } catch (error: Throwable) {
+            assistant.phase = AssistantPhase.Done
+            assistant.error = error.message ?: "Error"
+        } finally {
+            streaming = false
         }
     }
 

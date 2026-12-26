@@ -31,6 +31,7 @@ internal object LlamaBridge {
         temperature: Float,
         topK: Int,
         topP: Float,
+        minP: Float,
         repeatPenalty: Float,
     ): Boolean
 

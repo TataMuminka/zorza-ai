@@ -28,4 +28,9 @@ data class AppSettings(
     val maxTokens: Int = 1024,
     val defaultSystemPrompt: String = "",
     val showWelcome: Boolean = true,
+    val temperature: Float = 0.8f,
+    val topP: Float = 0.95f,
+    val topK: Int = 40,
+    val minP: Float = 0.05f,
+    val repeatPenalty: Float = 1.1f,
 )
