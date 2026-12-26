@@ -67,26 +67,47 @@ fun Orb(
         val tertiary = scheme.tertiary
 
         if (settings.reduceMotion) {
-            glow(center, r * 0.80f, primary.copy(alpha = 0.45f))
+            glow(center, r * 0.80f, primary.copy(alpha = 0.65f))
+            glow(center, r * 0.30f, androidx.compose.ui.graphics.lerp(primary, Color.White, 0.5f).copy(alpha = 0.85f))
             return@Canvas
         }
 
-        val pulse = 1f + 0.045f * sin(t * TWO_PI / 4.2f) + bump.value * 0.08f
-        val ox = sin(t * TWO_PI / 7.3f) * r * 0.11f
-        val oy = cos(t * TWO_PI / 6.1f) * r * 0.10f
+        val pulse = 1f + 0.06f * sin(t * TWO_PI / 3.6f) + bump.value * 0.10f
+        val ox = sin(t * TWO_PI / 7.3f) * r * 0.12f
+        val oy = cos(t * TWO_PI / 6.1f) * r * 0.11f
 
-        glow(center + Offset(ox, oy), r * 0.80f * pulse, primary.copy(alpha = 0.55f))
-        glow(center + Offset(-ox * 0.8f, -oy * 0.7f), r * 0.64f * pulse, secondary.copy(alpha = 0.40f))
-        glow(center + Offset(oy * 0.6f, -ox * 0.6f), r * 0.48f * pulse, tertiary.copy(alpha = 0.34f))
+        // Wide soft bloom behind everything.
+        glow(center, r * 1.02f * pulse, primary.copy(alpha = 0.30f))
+        // Main colour layers.
+        glow(center + Offset(ox, oy), r * 0.86f * pulse, primary.copy(alpha = 0.85f))
+        glow(center + Offset(-ox * 0.8f, -oy * 0.7f), r * 0.66f * pulse, secondary.copy(alpha = 0.60f))
+        glow(center + Offset(oy * 0.6f, -ox * 0.6f), r * 0.50f * pulse, tertiary.copy(alpha = 0.55f))
+        // Bright, almost white core for a vivid look.
+        val core = androidx.compose.ui.graphics.lerp(primary, Color.White, 0.55f)
+        glow(center + Offset(ox * 0.35f, oy * 0.35f), r * 0.26f * pulse, core.copy(alpha = 0.95f))
 
-        val degreesPerSecond = if (settings.variant == AnimationVariant.VIVID) 16f else 9f
+        val degreesPerSecond = when (settings.variant) {
+            AnimationVariant.VIVID -> 22f
+            AnimationVariant.FULL -> 14f
+            AnimationVariant.SUBTLE -> 8f
+        }
         rotate(t * degreesPerSecond) {
             drawCircle(
-                color = primary.copy(alpha = 0.22f),
-                radius = r * 0.90f * pulse,
+                color = primary.copy(alpha = 0.55f),
+                radius = r * 0.94f * pulse,
                 style = Stroke(
-                    width = 1.5.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.42f, r * 0.30f)),
+                    width = 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.42f, r * 0.28f)),
+                ),
+            )
+        }
+        rotate(-t * degreesPerSecond * 0.7f) {
+            drawCircle(
+                color = secondary.copy(alpha = 0.35f),
+                radius = r * 0.82f * pulse,
+                style = Stroke(
+                    width = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.16f, r * 0.22f)),
                 ),
             )
         }
@@ -99,7 +120,7 @@ private fun DrawScope.glow(center: Offset, radius: Float, color: Color) {
         brush = Brush.radialGradient(
             *arrayOf(
                 0f to color,
-                0.55f to color.copy(alpha = color.alpha * 0.45f),
+                0.5f to color.copy(alpha = color.alpha * 0.55f),
                 1f to Color.Transparent,
             ),
             center = center,

@@ -106,6 +106,8 @@ fun SettingsScreen(
     onReduceMotion: (Boolean) -> Unit,
     onDefaultSystemPrompt: (String) -> Unit,
     onOpenModelManager: () -> Unit,
+    onShowWelcome: (Boolean) -> Unit,
+    onImportJson: (String) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -148,6 +150,7 @@ fun SettingsScreen(
                     onMaterialYou = onMaterialYou,
                     onPalette = onPalette,
                     onAmoled = onAmoled,
+                    onShowWelcome = onShowWelcome,
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_animations)) {
@@ -186,6 +189,9 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+            }
+            CollapsibleSection(title = stringResource(R.string.section_data)) {
+                DataContent(onImportJson = onImportJson)
             }
             CollapsibleSection(title = stringResource(R.string.section_about)) {
                 AboutContent()
@@ -261,6 +267,7 @@ private fun AppearanceContent(
     onMaterialYou: (Boolean) -> Unit,
     onPalette: (String) -> Unit,
     onAmoled: (Boolean) -> Unit,
+    onShowWelcome: (Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val darkTheme = scheme.background.luminance() < 0.5f
@@ -354,6 +361,18 @@ private fun AppearanceContent(
             )
         }
         Switch(checked = settings.amoled, onCheckedChange = onAmoled)
+    }
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.show_welcome), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(R.string.show_welcome_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = settings.showWelcome, onCheckedChange = onShowWelcome)
     }
 }
 
@@ -691,4 +710,34 @@ private fun ChatSettingsContent(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+
+@Composable
+private fun DataContent(onImportJson: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    }.getOrNull()
+                }
+                if (!text.isNullOrBlank()) onImportJson(text)
+            }
+        }
+    }
+    Text(
+        text = stringResource(R.string.import_json_note),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedButton(
+        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.import_json))
+    }
 }

@@ -28,7 +28,7 @@ class SettingsRepository(context: Context) {
         .map { prefs ->
             AppSettings(
                 themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeModePref.valueOf(it) }.getOrNull() }
-                    ?: ThemeModePref.SYSTEM,
+                    ?: ThemeModePref.DARK,
                 materialYou = prefs[Keys.MATERIAL_YOU] ?: false,
                 palette = prefs[Keys.PALETTE] ?: "zorza",
                 amoled = prefs[Keys.AMOLED] ?: false,
@@ -41,6 +41,7 @@ class SettingsRepository(context: Context) {
                 contextSize = (prefs[Keys.CONTEXT_SIZE] ?: 2048).coerceIn(1024, 16384),
                 maxTokens = (prefs[Keys.MAX_TOKENS] ?: 1024).coerceIn(128, 4096),
                 defaultSystemPrompt = prefs[Keys.DEFAULT_SYSTEM_PROMPT] ?: "",
+                showWelcome = prefs[Keys.SHOW_WELCOME] ?: true,
             )
         }
 
@@ -64,6 +65,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setDefaultSystemPrompt(value: String) = store.edit { it[Keys.DEFAULT_SYSTEM_PROMPT] = value }
 
+    suspend fun setShowWelcome(value: Boolean) = store.edit { it[Keys.SHOW_WELCOME] = value }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -78,5 +81,6 @@ class SettingsRepository(context: Context) {
         val CONTEXT_SIZE = intPreferencesKey("context_size")
         val MAX_TOKENS = intPreferencesKey("max_tokens")
         val DEFAULT_SYSTEM_PROMPT = stringPreferencesKey("default_system_prompt")
+        val SHOW_WELCOME = booleanPreferencesKey("show_welcome")
     }
 }

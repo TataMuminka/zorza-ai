@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.tatamuminka.zorza.settings.AnimationVariant
 import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.settings.ThemeModePref
 import pl.tatamuminka.zorza.ui.anim.VariantSpecs
 import pl.tatamuminka.zorza.ui.theme.DefaultPaletteKey
 import pl.tatamuminka.zorza.ui.theme.Palettes
@@ -58,5 +59,7 @@ class SettingsModelTest {
         assertEquals(false, defaults.reduceMotion)
         assertEquals(2048, defaults.contextSize)
         assertEquals(1024, defaults.maxTokens)
+        assertEquals(ThemeModePref.DARK, defaults.themeMode)
+        assertEquals(true, defaults.showWelcome)
     }
 }

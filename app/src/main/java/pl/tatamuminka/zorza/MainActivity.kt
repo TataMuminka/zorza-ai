@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity() {
                                 onReduceMotion = { value -> scope.launch { repository.setReduceMotion(value) } },
                                 onDefaultSystemPrompt = { value -> scope.launch { repository.setDefaultSystemPrompt(value) } },
                                 onOpenModelManager = { screenName = Screen.MODELS.name },
+                                onShowWelcome = { value -> scope.launch { repository.setShowWelcome(value) } },
+                                onImportJson = { json -> scope.launch { chatRepository.importJson(json) } },
                             )
 
                             Screen.MODELS -> ModelManagerScreen(

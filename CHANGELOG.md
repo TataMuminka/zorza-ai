@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3 — 2026-12-26
+
+- Ustawienia → Wygląd: przełącznik „Ekran powitalny” (orba, powitanie i podpowiedzi na pustym czacie można wyłączyć).
+- Domyślny motyw dla nowych instalacji: ciemny (wygląd jak w prototypie z paletą „Zorza”).
+- Usunięto zdublowaną nazwę modelu z górnego paska (zostaje tylko nad polem tekstu).
+- Import JSON przeniesiony z szuflady do Ustawień → Dane.
+- Bardziej wyrazista orba: jaśniejszy rdzeń, mocniejsze warstwy koloru, podwójny obracający się pierścień, większy puls.
+- Wersja 1.3, versionCode 13.
+
 ## 1.2 — 2026-12-26
 
 - Material You liczy paletę bezpośrednio z kolorów tapety (WallpaperManager), zamiast polegać tylko na statycznych zasobach systemowych — działa też na ROM-ach, gdzie kolory dynamiczne systemu nie reagują na tapetę.

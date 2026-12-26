@@ -118,4 +118,8 @@
     <string name="models_no_installed">No installed models</string>
     <string name="models_loading">Loading…</string>
     <string name="models_failed">Error: %1$s</string>
+    <string name="show_welcome">Welcome screen</string>
+    <string name="show_welcome_sub">Orb, greeting and suggestions on an empty chat</string>
+    <string name="section_data">Data</string>
+    <string name="import_json_note">Import a conversation from a JSON file</string>
 </resources>

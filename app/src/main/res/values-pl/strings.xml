@@ -115,4 +115,8 @@
     <string name="models_no_installed">Brak pobranych modeli</string>
     <string name="models_loading">Ładowanie…</string>
     <string name="models_failed">Błąd: %1$s</string>
+    <string name="show_welcome">Ekran powitalny</string>
+    <string name="show_welcome_sub">Orba, powitanie i podpowiedzi na pustym czacie</string>
+    <string name="section_data">Dane</string>
+    <string name="import_json_note">Zaimportuj rozmowę z pliku JSON</string>
 </resources>

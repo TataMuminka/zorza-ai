@@ -69,7 +69,6 @@ fun ChatDrawerContent(
     onTogglePin: (ConversationEntity) -> Unit,
     onShare: (ConversationEntity) -> Unit,
     onExport: (ConversationEntity) -> Unit,
-    onImport: () -> Unit,
     onDelete: (ConversationEntity) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -138,10 +137,9 @@ fun ChatDrawerContent(
             HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onImport) { Text(stringResource(R.string.import_json)) }
-                Spacer(Modifier.weight(1f))
                 TextButton(onClick = onOpenSettings) {
                     Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))

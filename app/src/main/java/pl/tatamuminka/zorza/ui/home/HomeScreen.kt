@@ -167,14 +167,6 @@ fun HomeScreen(
             }
         }
     }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val text = readTextFromUri(context, uri) ?: return@launch
-                session.chatRepository.importJson(text)
-            }
-        }
-    }
 
     fun loadConversation(conversation: ConversationEntity) {
         session.loadConversation(conversation)
@@ -224,7 +216,6 @@ fun HomeScreen(
                     exportTargetId = conversation.id
                     exportLauncher.launch("zorza-${conversation.id}.json")
                 },
-                onImport = { importLauncher.launch(arrayOf("application/json", "*/*")) },
                 onDelete = { deleteTarget = it },
             )
         },
@@ -241,14 +232,17 @@ fun HomeScreen(
             Column(Modifier.fillMaxSize()) {
                 ChatTopBar(
                     title = titleText,
-                    modelStatus = modelStatus,
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                     onNewChat = { startNewChat(false) },
                 )
                 ContextBar(fraction = session.contextUse, modifier = Modifier.padding(horizontal = 16.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (session.messages.isEmpty()) {
-                        EmptyState(settings = settings, time = time, onSuggestion = { session.send(it) })
+                        if (settings.showWelcome) {
+                            EmptyState(settings = settings, time = time, onSuggestion = { session.send(it) })
+                        } else {
+                            Box(Modifier.fillMaxSize())
+                        }
                     } else {
                         LazyColumn(
                             state = listState,
@@ -329,17 +323,10 @@ fun HomeScreen(
 @Composable
 private fun ChatTopBar(
     title: String,
-    modelStatus: ModelStatus,
     onOpenDrawer: () -> Unit,
     onNewChat: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val subtitle = when (modelStatus) {
-        ModelStatus.None -> stringResource(R.string.model_none)
-        is ModelStatus.Loading -> stringResource(R.string.model_loading)
-        is ModelStatus.Ready -> File(modelStatus.path).name
-        is ModelStatus.Error -> stringResource(R.string.model_error)
-    }
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -347,22 +334,14 @@ private fun ChatTopBar(
         IconButton(onClick = onOpenDrawer) {
             Icon(Icons.Default.Menu, contentDescription = stringResource(R.string.menu), tint = scheme.onSurface)
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         IconButton(onClick = onNewChat) {
             Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_chat_action), tint = scheme.onSurface)
         }
