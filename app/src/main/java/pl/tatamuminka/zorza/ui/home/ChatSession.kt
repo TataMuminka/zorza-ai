@@ -1,0 +1,301 @@
+package pl.tatamuminka.zorza.ui.home
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import pl.tatamuminka.zorza.R
+import pl.tatamuminka.zorza.data.ChatExport
+import pl.tatamuminka.zorza.data.ChatRepository
+import pl.tatamuminka.zorza.data.ConversationEntity
+import pl.tatamuminka.zorza.data.MessageEntity
+import pl.tatamuminka.zorza.engine.ChatTurn
+import pl.tatamuminka.zorza.engine.EngineController
+import pl.tatamuminka.zorza.engine.GenerationParams
+import pl.tatamuminka.zorza.engine.ModelStatus
+import pl.tatamuminka.zorza.settings.AppSettings
+
+private const val STREAM_FLUSH_NANOS = 50_000_000L
+private const val DB_SAVE_NANOS = 700_000_000L
+
+enum class AssistantPhase { Thinking, Answering, Done }
+
+sealed interface UiMessage {
+    val id: Long
+
+    data class User(override val id: Long, val text: String) : UiMessage
+
+    class Assistant(override val id: Long) : UiMessage {
+        var phase by mutableStateOf(AssistantPhase.Thinking)
+        var thinkSecs by mutableFloatStateOf(0f)
+        var text by mutableStateOf("")
+        var error by mutableStateOf<String?>(null)
+        var truncated by mutableStateOf(false)
+    }
+}
+
+internal fun MessageEntity.toUiMessage(id: Long): UiMessage =
+    if (role == "user") {
+        UiMessage.User(id, text)
+    } else {
+        UiMessage.Assistant(id).apply {
+            phase = AssistantPhase.Done
+            this.text = this@toUiMessage.text
+            thinkSecs = this@toUiMessage.thinkSecs ?: 0f
+            truncated = this@toUiMessage.truncated
+        }
+    }
+
+/**
+ * Holds the active chat (messages, streaming job, conversation) outside the
+ * screen composition, so navigating to Settings or rotating the device does
+ * not cancel an answer that is being generated.
+ */
+class ChatSession(
+    private val appContext: Context,
+    val controller: EngineController,
+    val chatRepository: ChatRepository,
+    private val scope: CoroutineScope,
+) {
+    val messages = mutableStateListOf<UiMessage>()
+    var nextId by mutableLongStateOf(1L)
+    var streaming by mutableStateOf(false)
+    var input by mutableStateOf("")
+    var contextUse by mutableFloatStateOf(0.02f)
+    var currentConversation by mutableStateOf<ConversationEntity?>(null)
+    var temporary by mutableStateOf(false)
+    private var replyJob: Job? = null
+
+    /** Emitted when the UI should follow the growing answer to the bottom. */
+    val followRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+
+    /** Updated by the UI on every composition. */
+    var settings: AppSettings = AppSettings()
+    var onOpenSettings: () -> Unit = {}
+    var isAtBottomProvider: () -> Boolean = { true }
+
+    private val defaultTitle: String get() = appContext.getString(R.string.new_chat)
+
+    fun contextFraction(): Float {
+        val nCtx = controller.engine.contextSize()
+        return if (nCtx > 0) (controller.engine.tokensUsed().toFloat() / nCtx).coerceIn(0f, 1f) else 0.02f
+    }
+
+    private fun buildTurns(systemPrompt: String): List<ChatTurn> = buildList {
+        if (systemPrompt.isNotBlank()) add(ChatTurn("system", systemPrompt.trim()))
+        messages.forEach { message ->
+            when (message) {
+                is UiMessage.User -> add(ChatTurn("user", message.text))
+                is UiMessage.Assistant -> if (message.text.isNotEmpty()) add(ChatTurn("assistant", message.text))
+            }
+        }
+    }
+
+    private suspend fun persistAssistant(conversationId: Long, rowId: Long?, assistant: UiMessage.Assistant) {
+        val think = assistant.thinkSecs.takeIf { it > 0f }
+        if (rowId != null) {
+            chatRepository.updateMessage(rowId, assistant.text, think, assistant.truncated)
+        } else if (assistant.text.isNotEmpty()) {
+            chatRepository.addMessage(conversationId, "assistant", assistant.text, think, assistant.truncated)
+        }
+        chatRepository.touch(conversationId)
+    }
+
+    fun cancelGeneration() {
+        controller.engine.stop()
+        replyJob?.cancel()
+        replyJob = null
+        streaming = false
+    }
+
+    fun loadConversation(conversation: ConversationEntity) {
+        cancelGeneration()
+        scope.launch {
+            val loaded = chatRepository.messages(conversation.id)
+            messages.clear()
+            nextId = 1L
+            loaded.forEach { entity -> messages.add(entity.toUiMessage(nextId++)) }
+            currentConversation = conversation
+            temporary = false
+            input = ""
+            contextUse = 0.02f
+            followRequests.tryEmit(Unit)
+        }
+    }
+
+    fun startNewChat(temporaryChat: Boolean) {
+        cancelGeneration()
+        messages.clear()
+        nextId = 1L
+        input = ""
+        contextUse = 0.02f
+        temporary = temporaryChat
+        currentConversation = null
+    }
+
+    fun send(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || streaming) return
+        // Read live engine state (not a composition-time value) so a long-lived
+        // callback never acts on a stale status.
+        if (controller.status.value !is ModelStatus.Ready) {
+            onOpenSettings()
+            return
+        }
+        val follow = isAtBottomProvider()
+        input = ""
+        streaming = true
+        messages.add(UiMessage.User(nextId++, trimmed))
+        val assistant = UiMessage.Assistant(nextId++)
+        messages.add(assistant)
+
+        val wasTemporary = temporary
+        val existingConversationId = currentConversation?.id
+        val currentSettings = settings
+
+        replyJob = scope.launch {
+            if (follow) followRequests.tryEmit(Unit)
+            var convId = existingConversationId
+            if (!wasTemporary && convId == null) {
+                convId = chatRepository.createConversation(
+                    title = ChatExport.autoTitle(trimmed).ifBlank { defaultTitle },
+                )
+                currentConversation = chatRepository.getConversation(convId)
+            }
+            var assistantRowId: Long? = null
+            if (!wasTemporary && convId != null) {
+                chatRepository.addMessage(convId, "user", trimmed)
+                // Insert the assistant row up front so a partial answer survives
+                // an app kill in the middle of streaming.
+                assistantRowId = chatRepository.addMessage(convId, "assistant", "", null, false)
+            }
+
+            val systemPrompt = if (wasTemporary) {
+                currentSettings.defaultSystemPrompt.trim()
+            } else {
+                val ownPrompt = convId?.let { chatRepository.getConversation(it)?.systemPrompt }.orEmpty().trim()
+                ownPrompt.ifBlank { currentSettings.defaultSystemPrompt.trim() }
+            }
+            val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+
+            val started = System.nanoTime()
+            var firstPiece = true
+            var lastFlush = System.nanoTime()
+            var lastDbSave = System.nanoTime()
+            val pending = StringBuilder()
+            suspend fun flushAndFollow(followBottom: Boolean) {
+                if (pending.isNotEmpty()) {
+                    assistant.text += pending.toString()
+                    pending.clear()
+                    lastFlush = System.nanoTime()
+                }
+                val now = System.nanoTime()
+                if (!wasTemporary && convId != null && assistantRowId != null &&
+                    now - lastDbSave > DB_SAVE_NANOS && assistant.text.isNotEmpty()
+                ) {
+                    lastDbSave = now
+                    runCatching {
+                        chatRepository.updateMessage(
+                            assistantRowId,
+                            assistant.text,
+                            assistant.thinkSecs.takeIf { it > 0f },
+                            truncated = false,
+                        )
+                    }
+                }
+                if (followBottom) followRequests.tryEmit(Unit)
+            }
+            try {
+                controller.engine.generate(
+                    prompt,
+                    GenerationParams(maxTokens = currentSettings.maxTokens),
+                ).collect { piece ->
+                    if (firstPiece) {
+                        assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
+                        assistant.phase = AssistantPhase.Answering
+                        contextUse = contextFraction()
+                        firstPiece = false
+                    }
+                    val followPiece = isAtBottomProvider()
+                    pending.append(piece)
+                    // UI refresh at most ~20 times per second: parsing markdown and
+                    // relayout on every single token is too heavy for a phone.
+                    val now = System.nanoTime()
+                    if (now - lastFlush >= STREAM_FLUSH_NANOS || piece.contains('\n')) {
+                        flushAndFollow(followPiece)
+                    }
+                }
+                flushAndFollow(isAtBottomProvider())
+                if (assistant.phase == AssistantPhase.Thinking) {
+                    assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
+                }
+                assistant.truncated = controller.engine.finishReason() == 1
+                assistant.phase = AssistantPhase.Done
+                contextUse = contextFraction()
+                if (!wasTemporary && convId != null) {
+                    withContext(NonCancellable) { persistAssistant(convId, assistantRowId, assistant) }
+                }
+            } catch (cancelled: CancellationException) {
+                assistant.phase = AssistantPhase.Done
+                if (!wasTemporary && convId != null) {
+                    withContext(NonCancellable) { persistAssistant(convId, assistantRowId, assistant) }
+                }
+                throw cancelled
+            } catch (error: Throwable) {
+                assistant.phase = AssistantPhase.Done
+                assistant.error = error.message ?: "Error"
+            } finally {
+                streaming = false
+            }
+        }
+    }
+
+    fun stop() {
+        controller.engine.stop()
+        replyJob?.cancel()
+        streaming = false
+        val last = messages.lastOrNull()
+        if (last is UiMessage.Assistant && last.phase != AssistantPhase.Done) {
+            last.phase = AssistantPhase.Done
+        }
+    }
+
+    fun onConversationDeleted(conversationId: Long) {
+        if (currentConversation?.id == conversationId) {
+            cancelGeneration()
+            messages.clear()
+            currentConversation = null
+            temporary = false
+            nextId = 1L
+        }
+    }
+}
+
+/** Process-wide chat session: survives navigation and configuration changes. */
+object ChatSessionHolder {
+    @Volatile
+    private var instance: ChatSession? = null
+
+    fun get(context: Context, controller: EngineController, chatRepository: ChatRepository): ChatSession =
+        instance ?: synchronized(this) {
+            instance ?: ChatSession(
+                appContext = context.applicationContext,
+                controller = controller,
+                chatRepository = chatRepository,
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            ).also { instance = it }
+        }
+}

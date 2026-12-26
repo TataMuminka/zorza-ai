@@ -41,6 +41,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -104,6 +105,7 @@ fun SettingsScreen(
     onSoftness: (Float) -> Unit,
     onReduceMotion: (Boolean) -> Unit,
     onDefaultSystemPrompt: (String) -> Unit,
+    onOpenModelManager: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -165,7 +167,11 @@ fun SettingsScreen(
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_model)) {
-                ModelContent(modelPath = settings.modelPath, onModelPath = onModelPath)
+                ModelContent(
+                    modelPath = settings.modelPath,
+                    onModelPath = onModelPath,
+                    onOpenModelManager = onOpenModelManager,
+                )
             }
             CollapsibleSection(title = stringResource(R.string.section_generation)) {
                 GenerationContent(
@@ -497,7 +503,11 @@ private fun SliderRow(
 }
 
 @Composable
-private fun ModelContent(modelPath: String?, onModelPath: (String?) -> Unit) {
+private fun ModelContent(
+    modelPath: String?,
+    onModelPath: (String?) -> Unit,
+    onOpenModelManager: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -545,6 +555,9 @@ private fun ModelContent(modelPath: String?, onModelPath: (String?) -> Unit) {
                 Text(stringResource(R.string.model_clear))
             }
         }
+    }
+    OutlinedButton(onClick = onOpenModelManager, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.model_manager))
     }
     if (busy) {
         Text(

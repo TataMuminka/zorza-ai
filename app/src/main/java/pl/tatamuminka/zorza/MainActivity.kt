@@ -28,9 +28,13 @@ import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.engine.EngineHolder
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.settings.SettingsRepository
+import pl.tatamuminka.zorza.ui.home.ChatSessionHolder
 import pl.tatamuminka.zorza.ui.home.HomeScreen
+import pl.tatamuminka.zorza.ui.models.ModelManagerScreen
 import pl.tatamuminka.zorza.ui.settings.SettingsScreen
 import pl.tatamuminka.zorza.ui.theme.ZorzaTheme
+
+private enum class Screen { HOME, SETTINGS, MODELS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,8 +46,10 @@ class MainActivity : ComponentActivity() {
             val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             val controller = remember { EngineHolder.controller }
             val chatRepository = remember { ChatRepository(AppDatabase.get(applicationContext).chatDao()) }
+            val session = remember { ChatSessionHolder.get(applicationContext, controller, chatRepository) }
             val modelStatus by controller.status.collectAsStateWithLifecycle()
-            var showSettings by rememberSaveable { mutableStateOf(false) }
+            var screenName by rememberSaveable { mutableStateOf(Screen.HOME.name) }
+            val screen = Screen.valueOf(screenName)
 
             LaunchedEffect(settings.modelPath, settings.contextSize) {
                 controller.load(scope, settings.modelPath, settings.contextSize)
@@ -55,9 +61,9 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     AnimatedContent(
-                        targetState = showSettings,
+                        targetState = screen,
                         transitionSpec = {
-                            if (targetState) {
+                            if (targetState.ordinal > initialState.ordinal) {
                                 (slideInHorizontally { it / 4 } + fadeIn()) togetherWith
                                     (slideOutHorizontally { -it / 6 } + fadeOut())
                             } else {
@@ -66,11 +72,18 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         label = "screenTransition",
-                    ) { settingsOpen ->
-                        if (settingsOpen) {
-                            SettingsScreen(
+                    ) { target ->
+                        when (target) {
+                            Screen.HOME -> HomeScreen(
+                                session = session,
                                 settings = settings,
-                                onBack = { showSettings = false },
+                                modelStatus = modelStatus,
+                                onOpenSettings = { screenName = Screen.SETTINGS.name },
+                            )
+
+                            Screen.SETTINGS -> SettingsScreen(
+                                settings = settings,
+                                onBack = { screenName = Screen.HOME.name },
                                 onModelPath = { path -> scope.launch { repository.setModelPath(path) } },
                                 onContextSize = { value -> scope.launch { repository.setContextSize(value) } },
                                 onMaxTokens = { value -> scope.launch { repository.setMaxTokens(value) } },
@@ -84,14 +97,14 @@ class MainActivity : ComponentActivity() {
                                 onSoftness = { value -> scope.launch { repository.setSoftness(value) } },
                                 onReduceMotion = { value -> scope.launch { repository.setReduceMotion(value) } },
                                 onDefaultSystemPrompt = { value -> scope.launch { repository.setDefaultSystemPrompt(value) } },
+                                onOpenModelManager = { screenName = Screen.MODELS.name },
                             )
-                        } else {
-                            HomeScreen(
-                                settings = settings,
-                                modelStatus = modelStatus,
-                                controller = controller,
-                                chatRepository = chatRepository,
-                                onOpenSettings = { showSettings = true },
+
+                            Screen.MODELS -> ModelManagerScreen(
+                                currentModelPath = settings.modelPath,
+                                onBack = { screenName = Screen.SETTINGS.name },
+                                onUseModel = { path -> scope.launch { repository.setModelPath(path) } },
+                                onClearModel = { scope.launch { repository.setModelPath(null) } },
                             )
                         }
                     }

@@ -1,0 +1,253 @@
+package pl.tatamuminka.zorza.data
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+data class InstalledModel(val name: String, val path: String, val sizeBytes: Long)
+
+data class DeviceInfo(val label: String, val ramGb: Int)
+
+sealed interface DownloadStatus {
+    data class Running(val done: Long, val total: Long) : DownloadStatus
+    data object Done : DownloadStatus
+    data class Failed(val message: String) : DownloadStatus
+}
+
+data class RecommendedModel(
+    val id: String,
+    val title: String,
+    val description: String,
+    val repo: String,
+    val fileName: String,
+    val approxBytes: Long,
+    val minRamGb: Int,
+)
+
+/** Curated catalogue shown as "recommended for your phone". */
+object RecommendedModels {
+    val all: List<RecommendedModel> = listOf(
+        RecommendedModel(
+            id = "smollm2-135m",
+            title = "SmolLM2 135M",
+            description = "Bardzo szybki, do testów i prostych zadań",
+            repo = "bartowski/SmolLM2-135M-Instruct-GGUF",
+            fileName = "SmolLM2-135M-Instruct-Q4_K_M.gguf",
+            approxBytes = 105_454_432L,
+            minRamGb = 3,
+        ),
+        RecommendedModel(
+            id = "qwen2.5-0.5b",
+            title = "Qwen2.5 0.5B",
+            description = "Lekki, szybki asystent",
+            repo = "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+            fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            approxBytes = 491_400_032L,
+            minRamGb = 4,
+        ),
+        RecommendedModel(
+            id = "gemma3-1b",
+            title = "Gemma 3 1B",
+            description = "Dobra jakość przy małym rozmiarze",
+            repo = "bartowski/google_gemma-3-1b-it-GGUF",
+            fileName = "google_gemma-3-1b-it-Q4_K_M.gguf",
+            approxBytes = 806_058_496L,
+            minRamGb = 6,
+        ),
+        RecommendedModel(
+            id = "qwen2.5-1.5b",
+            title = "Qwen2.5 1.5B",
+            description = "Zbalansowana jakość i szybkość",
+            repo = "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+            fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            approxBytes = 1_117_320_736L,
+            minRamGb = 8,
+        ),
+        RecommendedModel(
+            id = "gemma4-e2b",
+            title = "Gemma 4 E2B",
+            description = "Najlepsza jakość (testowana na Pixel 10 Pro)",
+            repo = "unsloth/gemma-4-E2B-it-GGUF",
+            fileName = "gemma-4-E2B-it-Q4_K_M.gguf",
+            approxBytes = 3_106_738_272L,
+            minRamGb = 12,
+        ),
+    )
+
+    fun forRam(ramGb: Int): List<RecommendedModel> = all.filter { it.minRamGb <= ramGb }
+}
+
+/** Manages installed GGUF files and downloads from Hugging Face. */
+class ModelManager(private val appContext: Context) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val hf = HfClient()
+    private val jobs = mutableMapOf<String, Job>()
+
+    private val modelsDir: File
+        get() = File(appContext.filesDir, "models").apply { mkdirs() }
+
+    private val _installed = MutableStateFlow(scanModels())
+    val installed: StateFlow<List<InstalledModel>> = _installed.asStateFlow()
+
+    private val _downloads = MutableStateFlow<Map<String, DownloadStatus>>(emptyMap())
+    val downloads: StateFlow<Map<String, DownloadStatus>> = _downloads.asStateFlow()
+
+    private val device: DeviceInfo by lazy { detectDevice() }
+    val deviceInfo: DeviceInfo get() = device
+
+    fun refresh() {
+        scope.launch { _installed.value = scanModels() }
+    }
+
+    private fun scanModels(): List<InstalledModel> =
+        modelsDir.listFiles { file -> file.isFile && file.name.endsWith(".gguf", ignoreCase = true) }
+            ?.sortedByDescending { it.lastModified() }
+            ?.map { InstalledModel(it.name, it.absolutePath, it.length()) }
+            ?: emptyList()
+
+    fun downloadKey(repo: String, fileName: String): String = "$repo/$fileName"
+
+    suspend fun search(query: String): List<HfRepo> = withContext(Dispatchers.IO) { hf.searchModels(query) }
+
+    suspend fun files(repo: String): List<HfFile> = withContext(Dispatchers.IO) { hf.listGgufFiles(repo) }
+
+    fun download(repo: String, fileName: String) {
+        val key = downloadKey(repo, fileName)
+        if (jobs[key]?.isActive == true) return
+        setStatus(key, DownloadStatus.Running(0, 0))
+        jobs[key] = scope.launch {
+            try {
+                val target = File(modelsDir, fileName.substringAfterLast('/'))
+                val part = File(modelsDir, target.name + ".part")
+                downloadWithResume(hf.downloadUrl(repo, fileName), part, key)
+                if (target.exists()) target.delete()
+                if (!part.renameTo(target)) error("Nie udało się zapisać pliku")
+                refresh()
+                setStatus(key, DownloadStatus.Done)
+            } catch (cancelled: CancellationException) {
+                setStatus(key, DownloadStatus.Failed("Anulowano"))
+                throw cancelled
+            } catch (error: Throwable) {
+                setStatus(key, DownloadStatus.Failed(error.message ?: "Błąd pobierania"))
+            } finally {
+                jobs.remove(key)
+            }
+        }
+    }
+
+    fun cancel(key: String) {
+        jobs.remove(key)?.cancel()
+    }
+
+    fun delete(model: InstalledModel) {
+        runCatching { File(model.path).delete() }
+        refresh()
+    }
+
+    private fun setStatus(key: String, status: DownloadStatus) {
+        _downloads.update { it + (key to status) }
+    }
+
+    private suspend fun downloadWithResume(url: String, part: File, key: String) {
+        var existing = if (part.exists()) part.length() else 0L
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ZorzaAI")
+            if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
+        }
+        val code = connection.responseCode
+        if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) {
+            connection.disconnect()
+            error("HTTP $code")
+        }
+        if (code == HttpURLConnection.HTTP_OK) {
+            existing = 0L
+            part.delete()
+        }
+        val total = connection.contentLengthLong.takeIf { it > 0 }?.let { existing + it } ?: 0L
+        try {
+            connection.inputStream.use { input ->
+                FileOutputStream(part, existing > 0).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var done = existing
+                    var lastUpdate = System.currentTimeMillis()
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastUpdate >= 150) {
+                            lastUpdate = now
+                            setStatus(key, DownloadStatus.Running(done, total))
+                        }
+                    }
+                    setStatus(key, DownloadStatus.Running(done, if (total > 0) total else done))
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun detectDevice(): DeviceInfo {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memoryInfo)
+        val ramGb = (memoryInfo.totalMem / (1024.0 * 1024.0 * 1024.0)).toInt().coerceAtLeast(1)
+        val maker = Build.MANUFACTURER.orEmpty().replaceFirstChar { it.uppercase() }
+        val model = Build.MODEL.orEmpty()
+        val label = if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model".trim()
+        return DeviceInfo(label, ramGb)
+    }
+
+    companion object {
+        private const val TAG = "ZorzaModels"
+
+        fun sha256Of(file: File): String? = runCatching {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }.getOrNull()
+    }
+}
+
+/** Process-wide model manager so downloads survive screen changes. */
+object ModelManagerHolder {
+    @Volatile
+    private var instance: ModelManager? = null
+
+    fun get(context: Context): ModelManager =
+        instance ?: synchronized(this) {
+            instance ?: ModelManager(context.applicationContext).also { instance = it }
+        }
+}

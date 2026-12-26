@@ -97,4 +97,22 @@
     <string name="default_system_prompt">Domyślny prompt systemowy</string>
     <string name="default_system_prompt_hint">Używany, gdy rozmowa nie ma własnego promptu.</string>
     <string name="menu">Menu</string>
+    <string name="models_title">Modele</string>
+    <string name="model_manager">Menedżer modeli</string>
+    <string name="device_info">Telefon: %1$s · %2$d GB RAM</string>
+    <string name="models_recommended">Polecane dla Twojego telefonu</string>
+    <string name="models_installed">Pobrane modele</string>
+    <string name="models_hf">Hugging Face</string>
+    <string name="models_search_hint">Szukaj modeli GGUF</string>
+    <string name="models_search_button">Szukaj</string>
+    <string name="models_files">Pliki</string>
+    <string name="models_download">Pobierz</string>
+    <string name="models_cancel">Anuluj</string>
+    <string name="models_use">Użyj</string>
+    <string name="models_active">Aktywny</string>
+    <string name="models_delete">Usuń</string>
+    <string name="models_no_results">Brak wyników</string>
+    <string name="models_no_installed">Brak pobranych modeli</string>
+    <string name="models_loading">Ładowanie…</string>
+    <string name="models_failed">Błąd: %1$s</string>
 </resources>

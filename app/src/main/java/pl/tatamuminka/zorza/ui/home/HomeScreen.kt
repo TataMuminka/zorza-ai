@@ -58,11 +58,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -90,20 +88,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.R
 import pl.tatamuminka.zorza.data.ChatExport
 import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.ConversationEntity
-import pl.tatamuminka.zorza.data.MessageEntity
-import pl.tatamuminka.zorza.engine.ChatTurn
-import pl.tatamuminka.zorza.engine.EngineController
-import pl.tatamuminka.zorza.engine.GenerationParams
 import pl.tatamuminka.zorza.engine.ModelStatus
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.ui.anim.rememberMotionActive
@@ -114,43 +104,11 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.sin
 
-private const val STREAM_FLUSH_NANOS = 50_000_000L
-private const val DB_SAVE_NANOS = 700_000_000L
-
-enum class AssistantPhase { Thinking, Answering, Done }
-
-sealed interface UiMessage {
-    val id: Long
-
-    data class User(override val id: Long, val text: String) : UiMessage
-
-    class Assistant(override val id: Long) : UiMessage {
-        var phase by mutableStateOf(AssistantPhase.Thinking)
-        var thinkSecs by mutableFloatStateOf(0f)
-        var text by mutableStateOf("")
-        var error by mutableStateOf<String?>(null)
-        var truncated by mutableStateOf(false)
-    }
-}
-
-private fun MessageEntity.toUiMessage(id: Long): UiMessage =
-    if (role == "user") {
-        UiMessage.User(id, text)
-    } else {
-        UiMessage.Assistant(id).apply {
-            phase = AssistantPhase.Done
-            this.text = this@toUiMessage.text
-            thinkSecs = this@toUiMessage.thinkSecs ?: 0f
-            truncated = this@toUiMessage.truncated
-        }
-    }
-
 @Composable
 fun HomeScreen(
+    session: ChatSession,
     settings: AppSettings,
     modelStatus: ModelStatus,
-    controller: EngineController,
-    chatRepository: ChatRepository,
     onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -162,23 +120,16 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    val conversations by chatRepository.conversations(searchQuery)
+    val conversations by session.chatRepository.conversations(searchQuery)
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
-    var currentConversation by remember { mutableStateOf<ConversationEntity?>(null) }
-    var temporary by remember { mutableStateOf(false) }
+    val temporary = session.temporary
     val activeConversation = if (temporary) {
         null
     } else {
-        conversations.firstOrNull { it.id == currentConversation?.id } ?: currentConversation
+        conversations.firstOrNull { it.id == session.currentConversation?.id } ?: session.currentConversation
     }
 
-    val messages = remember { mutableStateListOf<UiMessage>() }
-    var nextId by remember { mutableLongStateOf(1L) }
-    var streaming by remember { mutableStateOf(false) }
-    var input by remember { mutableStateOf("") }
-    var contextUse by remember { mutableFloatStateOf(0.02f) }
-    var replyJob by remember { mutableStateOf<Job?>(null) }
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
 
@@ -191,6 +142,19 @@ fun HomeScreen(
     var deleteTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     var exportTargetId by remember { mutableStateOf<Long?>(null) }
 
+    SideEffect {
+        session.settings = settings
+        session.onOpenSettings = onOpenSettings
+        session.isAtBottomProvider = { listState.isAtBottom() }
+    }
+
+    LaunchedEffect(Unit) {
+        session.followRequests.collect {
+            withFrameNanos { } // let the new text be laid out first
+            listState.followBottom(session.messages.lastIndex)
+        }
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -198,7 +162,7 @@ fun HomeScreen(
         exportTargetId = null
         if (uri != null && id != null) {
             scope.launch {
-                val json = chatRepository.exportJson(id) ?: return@launch
+                val json = session.chatRepository.exportJson(id) ?: return@launch
                 writeTextToUri(context, uri, json)
             }
         }
@@ -207,196 +171,19 @@ fun HomeScreen(
         if (uri != null) {
             scope.launch {
                 val text = readTextFromUri(context, uri) ?: return@launch
-                chatRepository.importJson(text)
+                session.chatRepository.importJson(text)
             }
         }
-    }
-
-    fun contextFraction(): Float {
-        val nCtx = controller.engine.contextSize()
-        return if (nCtx > 0) (controller.engine.tokensUsed().toFloat() / nCtx).coerceIn(0f, 1f) else 0.02f
-    }
-
-    fun buildTurns(systemPrompt: String): List<ChatTurn> = buildList {
-        if (systemPrompt.isNotBlank()) add(ChatTurn("system", systemPrompt.trim()))
-        messages.forEach { message ->
-            when (message) {
-                is UiMessage.User -> add(ChatTurn("user", message.text))
-                is UiMessage.Assistant -> if (message.text.isNotEmpty()) add(ChatTurn("assistant", message.text))
-            }
-        }
-    }
-
-    suspend fun persistAssistant(conversationId: Long, rowId: Long?, assistant: UiMessage.Assistant) {
-        val think = assistant.thinkSecs.takeIf { it > 0f }
-        if (rowId != null) {
-            chatRepository.updateMessage(rowId, assistant.text, think, assistant.truncated)
-        } else if (assistant.text.isNotEmpty()) {
-            chatRepository.addMessage(conversationId, "assistant", assistant.text, think, assistant.truncated)
-        }
-        chatRepository.touch(conversationId)
-    }
-
-    fun cancelGeneration() {
-        controller.engine.stop()
-        replyJob?.cancel()
-        replyJob = null
-        streaming = false
     }
 
     fun loadConversation(conversation: ConversationEntity) {
-        cancelGeneration()
-        scope.launch {
-            val loaded = chatRepository.messages(conversation.id)
-            messages.clear()
-            nextId = 1L
-            loaded.forEach { entity -> messages.add(entity.toUiMessage(nextId++)) }
-            currentConversation = conversation
-            temporary = false
-            input = ""
-            contextUse = 0.02f
-            drawerState.close()
-        }
-    }
-
-    fun startNewChat(temporaryChat: Boolean) {
-        cancelGeneration()
-        messages.clear()
-        nextId = 1L
-        input = ""
-        contextUse = 0.02f
-        temporary = temporaryChat
-        currentConversation = null
+        session.loadConversation(conversation)
         scope.launch { drawerState.close() }
     }
 
-    fun send(text: String) {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty() || streaming) return
-        // Read live engine state (not the composition-time `modelReady`) so a
-        // long-lived callback never acts on a stale status.
-        if (controller.status.value !is ModelStatus.Ready) {
-            onOpenSettings()
-            return
-        }
-        input = ""
-        focusManager.clearFocus()
-        streaming = true
-        messages.add(UiMessage.User(nextId++, trimmed))
-        val assistant = UiMessage.Assistant(nextId++)
-        messages.add(assistant)
-
-        val wasTemporary = temporary
-        val existingConversationId = currentConversation?.id
-
-        replyJob = scope.launch {
-            listState.followBottom(messages.lastIndex)
-            var convId = existingConversationId
-            if (!wasTemporary && convId == null) {
-                convId = chatRepository.createConversation(
-                    title = ChatExport.autoTitle(trimmed).ifBlank { defaultTitle },
-                )
-                currentConversation = chatRepository.getConversation(convId)
-            }
-            var assistantRowId: Long? = null
-            if (!wasTemporary && convId != null) {
-                chatRepository.addMessage(convId, "user", trimmed)
-                // Insert the assistant row up front so a partial answer survives
-                // an app kill in the middle of streaming.
-                assistantRowId = chatRepository.addMessage(convId, "assistant", "", null, false)
-            }
-
-            val systemPrompt = if (wasTemporary) {
-                settings.defaultSystemPrompt.trim()
-            } else {
-                val ownPrompt = convId?.let { chatRepository.getConversation(it)?.systemPrompt }.orEmpty().trim()
-                ownPrompt.ifBlank { settings.defaultSystemPrompt.trim() }
-            }
-            val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
-
-            val started = System.nanoTime()
-            var firstPiece = true
-            var lastFlush = System.nanoTime()
-            var lastDbSave = System.nanoTime()
-            val pending = StringBuilder()
-            suspend fun flushAndFollow(follow: Boolean) {
-                if (pending.isNotEmpty()) {
-                    assistant.text += pending.toString()
-                    pending.clear()
-                    lastFlush = System.nanoTime()
-                }
-                val now = System.nanoTime()
-                if (!wasTemporary && convId != null && assistantRowId != null &&
-                    now - lastDbSave > DB_SAVE_NANOS && assistant.text.isNotEmpty()
-                ) {
-                    lastDbSave = now
-                    runCatching {
-                        chatRepository.updateMessage(
-                            assistantRowId,
-                            assistant.text,
-                            assistant.thinkSecs.takeIf { it > 0f },
-                            truncated = false,
-                        )
-                    }
-                }
-                if (follow) {
-                    withFrameNanos { } // let the new text be laid out first
-                    listState.followBottom(messages.lastIndex)
-                }
-            }
-            try {
-                controller.engine.generate(
-                    prompt,
-                    GenerationParams(maxTokens = settings.maxTokens),
-                ).collect { piece ->
-                    if (firstPiece) {
-                        assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
-                        assistant.phase = AssistantPhase.Answering
-                        contextUse = contextFraction()
-                        firstPiece = false
-                    }
-                    val follow = listState.isAtBottom()
-                    pending.append(piece)
-                    // UI refresh at most ~20 times per second: parsing markdown and
-                    // relayout on every single token is too heavy for a phone.
-                    val now = System.nanoTime()
-                    if (now - lastFlush >= STREAM_FLUSH_NANOS || piece.contains('\n')) {
-                        flushAndFollow(follow)
-                    }
-                }
-                flushAndFollow(listState.isAtBottom())
-                if (assistant.phase == AssistantPhase.Thinking) {
-                    assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
-                }
-                assistant.truncated = controller.engine.finishReason() == 1
-                assistant.phase = AssistantPhase.Done
-                contextUse = contextFraction()
-                if (!wasTemporary && convId != null) {
-                    withContext(NonCancellable) { persistAssistant(convId, assistantRowId, assistant) }
-                }
-            } catch (cancelled: CancellationException) {
-                assistant.phase = AssistantPhase.Done
-                if (!wasTemporary && convId != null) {
-                    withContext(NonCancellable) { persistAssistant(convId, assistantRowId, assistant) }
-                }
-                throw cancelled
-            } catch (error: Throwable) {
-                assistant.phase = AssistantPhase.Done
-                assistant.error = error.message ?: "Error"
-            } finally {
-                streaming = false
-            }
-        }
-    }
-
-    fun stop() {
-        controller.engine.stop()
-        replyJob?.cancel()
-        streaming = false
-        val last = messages.lastOrNull()
-        if (last is UiMessage.Assistant && last.phase != AssistantPhase.Done) {
-            last.phase = AssistantPhase.Done
-        }
+    fun startNewChat(temporaryChat: Boolean) {
+        session.startNewChat(temporaryChat)
+        scope.launch { drawerState.close() }
     }
 
     BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
@@ -412,7 +199,7 @@ fun HomeScreen(
         drawerContent = {
             ChatDrawerContent(
                 conversations = conversations,
-                currentConversationId = if (temporary) null else currentConversation?.id,
+                currentConversationId = if (temporary) null else session.currentConversation?.id,
                 searchQuery = searchQuery,
                 onSearchQuery = { searchQuery = it },
                 onOpenConversation = ::loadConversation,
@@ -425,11 +212,11 @@ fun HomeScreen(
                 onRename = { renameTarget = it },
                 onEditPrompt = { promptTarget = it },
                 onTogglePin = { conversation ->
-                    scope.launch { chatRepository.setPinned(conversation.id, !conversation.pinned) }
+                    scope.launch { session.chatRepository.setPinned(conversation.id, !conversation.pinned) }
                 },
                 onShare = { conversation ->
                     scope.launch {
-                        val msgs = chatRepository.messages(conversation.id)
+                        val msgs = session.chatRepository.messages(conversation.id)
                         shareText(context, ChatExport.toMarkdown(conversation.title, msgs))
                     }
                 },
@@ -458,10 +245,10 @@ fun HomeScreen(
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                     onNewChat = { startNewChat(false) },
                 )
-                ContextBar(fraction = contextUse, modifier = Modifier.padding(horizontal = 16.dp))
+                ContextBar(fraction = session.contextUse, modifier = Modifier.padding(horizontal = 16.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (messages.isEmpty()) {
-                        EmptyState(settings = settings, time = time, onSuggestion = ::send)
+                    if (session.messages.isEmpty()) {
+                        EmptyState(settings = settings, time = time, onSuggestion = { session.send(it) })
                     } else {
                         LazyColumn(
                             state = listState,
@@ -469,7 +256,7 @@ fun HomeScreen(
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            items(items = messages, key = { it.id }) { message ->
+                            items(items = session.messages, key = { it.id }) { message ->
                                 when (message) {
                                     is UiMessage.User -> UserBubble(message.text, settings.reduceMotion)
                                     is UiMessage.Assistant -> AssistantBlock(message, settings)
@@ -480,15 +267,16 @@ fun HomeScreen(
                 }
                 if (!modelReady) {
                     ModelHint(status = modelStatus, onClick = onOpenSettings)
+                } else {
+                    ModelChipRow(modelStatus = modelStatus)
                 }
                 Composer(
-                    input = input,
-                    onInput = { input = it },
-                    streaming = streaming,
+                    input = session.input,
+                    onInput = { session.input = it },
+                    streaming = session.streaming,
                     sendEnabled = modelReady,
-                    modelStatus = modelStatus,
-                    onSend = { send(input) },
-                    onStop = ::stop,
+                    onSend = { session.send(session.input) },
+                    onStop = session::stop,
                     settings = settings,
                     time = time,
                 )
@@ -502,9 +290,9 @@ fun HomeScreen(
             onDismiss = { renameTarget = null },
             onConfirm = { newTitle ->
                 scope.launch {
-                    chatRepository.rename(target.id, newTitle)
-                    if (currentConversation?.id == target.id) {
-                        currentConversation = chatRepository.getConversation(target.id)
+                    session.chatRepository.rename(target.id, newTitle)
+                    if (session.currentConversation?.id == target.id) {
+                        session.currentConversation = session.chatRepository.getConversation(target.id)
                     }
                 }
             },
@@ -516,9 +304,9 @@ fun HomeScreen(
             onDismiss = { promptTarget = null },
             onConfirm = { newPrompt ->
                 scope.launch {
-                    chatRepository.setSystemPrompt(target.id, newPrompt)
-                    if (currentConversation?.id == target.id) {
-                        currentConversation = chatRepository.getConversation(target.id)
+                    session.chatRepository.setSystemPrompt(target.id, newPrompt)
+                    if (session.currentConversation?.id == target.id) {
+                        session.currentConversation = session.chatRepository.getConversation(target.id)
                     }
                 }
             },
@@ -530,14 +318,8 @@ fun HomeScreen(
             onDismiss = { deleteTarget = null },
             onConfirm = {
                 scope.launch {
-                    chatRepository.delete(target.id)
-                    if (currentConversation?.id == target.id) {
-                        cancelGeneration()
-                        messages.clear()
-                        currentConversation = null
-                        temporary = false
-                        nextId = 1L
-                    }
+                    session.chatRepository.delete(target.id)
+                    session.onConversationDeleted(target.id)
                 }
             },
         )
@@ -868,6 +650,36 @@ private fun Caret(reduceMotion: Boolean) {
 }
 
 @Composable
+private fun ModelChipRow(modelStatus: ModelStatus) {
+    val scheme = MaterialTheme.colorScheme
+    val text = when (modelStatus) {
+        is ModelStatus.Ready -> File(modelStatus.path).name.removeSuffix(".gguf")
+        else -> stringResource(R.string.model_chip_none)
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(scheme.surfaceContainer.copy(alpha = 0.72f))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ModelHint(status: ModelStatus, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val text = when (status) {
@@ -899,7 +711,6 @@ private fun Composer(
     onInput: (String) -> Unit,
     streaming: Boolean,
     sendEnabled: Boolean,
-    modelStatus: ModelStatus,
     onSend: () -> Unit,
     onStop: () -> Unit,
     settings: AppSettings,
@@ -908,10 +719,6 @@ private fun Composer(
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(28.dp)
     val sendLabel = stringResource(if (streaming) R.string.stop else R.string.send)
-    val modelChipText = when (modelStatus) {
-        is ModelStatus.Ready -> File(modelStatus.path).name.removeSuffix(".gguf").take(18)
-        else -> stringResource(R.string.model_chip_none)
-    }
 
     Box(
         Modifier
@@ -937,19 +744,6 @@ private fun Composer(
                 .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(scheme.primary.copy(alpha = 0.14f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = modelChipText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                )
-            }
             BasicTextField(
                 value = input,
                 onValueChange = onInput,

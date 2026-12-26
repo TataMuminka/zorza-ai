@@ -100,4 +100,22 @@
     <string name="default_system_prompt">Default system prompt</string>
     <string name="default_system_prompt_hint">Used when a chat has no own prompt.</string>
     <string name="menu">Menu</string>
+    <string name="models_title">Models</string>
+    <string name="model_manager">Model manager</string>
+    <string name="device_info">Phone: %1$s · %2$d GB RAM</string>
+    <string name="models_recommended">Recommended for your phone</string>
+    <string name="models_installed">Installed models</string>
+    <string name="models_hf">Hugging Face</string>
+    <string name="models_search_hint">Search GGUF models</string>
+    <string name="models_search_button">Search</string>
+    <string name="models_files">Files</string>
+    <string name="models_download">Download</string>
+    <string name="models_cancel">Cancel</string>
+    <string name="models_use">Use</string>
+    <string name="models_active">Active</string>
+    <string name="models_delete">Delete</string>
+    <string name="models_no_results">No results</string>
+    <string name="models_no_installed">No installed models</string>
+    <string name="models_loading">Loading…</string>
+    <string name="models_failed">Error: %1$s</string>
 </resources>

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0 — 2026-12-26
+
+- Etap 2 (część 1): menedżer modeli — ekran „Modele” z sekcjami Polecane / Pobrane / Hugging Face.
+- Rekomendacje dopasowane do telefonu: wykrywanie modelu urządzenia i ilości RAM, katalog polecanych modeli GGUF.
+- Pobieranie z Hugging Face z postępem, wznawianiem (Range), anulowaniem i zapisem do pamięci aplikacji.
+- Wyszukiwanie modeli GGUF na Hugging Face i przeglądanie plików repozytorium.
+- Uprawnienie INTERNET (pobieranie modeli; brak telemetrii).
+- Czat działa w tle: wyjście do Ustawień/Menedżera modeli ani obrót ekranu nie przerywają generowania odpowiedzi (sesja czatu poza kompozycją).
+- Nazwa modelu przeniesiona z pola wpisywania nad kompozytor — pole tekstowe na pełną szerokość.
+- Wersja 1.0, versionCode 10.
+
 ## 0.9 — 2026-12-26
 
 - Pamięć rozmów (Room): rozmowy i wiadomości zapisywane w bazie, wczytywane po restarcie.
