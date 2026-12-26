@@ -248,11 +248,7 @@ fun HomeScreen(
                 ContextBar(fraction = session.contextUse, modifier = Modifier.padding(horizontal = 16.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (session.messages.isEmpty()) {
-                        if (settings.showWelcome) {
-                            EmptyState(settings = settings, time = time, onSuggestion = { session.send(it) })
-                        } else {
-                            Box(Modifier.fillMaxSize())
-                        }
+                        EmptyState(settings = settings, time = time, onSuggestion = { session.send(it) })
                     } else {
                         LazyColumn(
                             state = listState,
@@ -263,7 +259,7 @@ fun HomeScreen(
                             items(items = session.messages, key = { it.id }) { message ->
                                 when (message) {
                                     is UiMessage.User -> UserBubble(message.text, settings.reduceMotion)
-                                    is UiMessage.Assistant -> AssistantBlock(message, settings)
+                                    is UiMessage.Assistant -> AssistantBlock(message, settings, time)
                                 }
                             }
                         }
@@ -419,31 +415,33 @@ private fun EmptyState(settings: AppSettings, time: State<Float>, onSuggestion: 
         verticalArrangement = Arrangement.Center,
     ) {
         Orb(settings = settings, time = time)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.greeting_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.greeting_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(16.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            suggestions.forEachIndexed { index, text ->
-                SuggestionChip(
-                    index = index,
-                    text = text,
-                    reduceMotion = settings.reduceMotion,
-                    onClick = { onSuggestion(text) },
-                )
+        if (settings.showWelcome) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.greeting_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.greeting_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                suggestions.forEachIndexed { index, text ->
+                    SuggestionChip(
+                        index = index,
+                        text = text,
+                        reduceMotion = settings.reduceMotion,
+                        onClick = { onSuggestion(text) },
+                    )
+                }
             }
         }
     }
@@ -525,7 +523,7 @@ private fun UserBubble(text: String, reduceMotion: Boolean) {
 }
 
 @Composable
-private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings) {
+private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings, time: State<Float>) {
     val scheme = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxWidth().enterFromBottom(settings.reduceMotion),
@@ -540,7 +538,9 @@ private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings) {
             )
         }
         when (msg.phase) {
-            AssistantPhase.Thinking -> ThinkingIndicator(settings.reduceMotion)
+            AssistantPhase.Thinking -> Box(Modifier.padding(vertical = 2.dp)) {
+                MiniOrb(settings = settings, time = time)
+            }
             AssistantPhase.Answering, AssistantPhase.Done -> ThinkingCollapsed(msg.thinkSecs)
         }
         if (msg.text.isNotEmpty()) {
@@ -566,54 +566,6 @@ private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings) {
         if (msg.phase == AssistantPhase.Answering) {
             Caret(settings.reduceMotion)
         }
-    }
-}
-
-@Composable
-private fun ThinkingIndicator(reduceMotion: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    val alpha = if (reduceMotion) {
-        0.10f
-    } else {
-        val transition = rememberInfiniteTransition(label = "thinking")
-        val breathe by transition.animateFloat(
-            initialValue = 0.08f,
-            targetValue = 0.22f,
-            animationSpec = infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Reverse),
-            label = "breathe",
-        )
-        breathe
-    }
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(scheme.primary.copy(alpha = alpha))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (!reduceMotion) {
-            val spin by rememberInfiniteTransition(label = "spin").animateFloat(
-                initialValue = 0f,
-                targetValue = 360f,
-                animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-                label = "spinAngle",
-            )
-            Canvas(Modifier.size(12.dp)) {
-                drawArc(
-                    color = scheme.primary,
-                    startAngle = spin,
-                    sweepAngle = 280f,
-                    useCenter = false,
-                    style = Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            text = stringResource(R.string.thinking_now),
-            style = MaterialTheme.typography.labelMedium,
-            color = scheme.onSurface,
-        )
     }
 }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5 — 2026-12-26
+
+- Orba zostaje na pustym czacie także przy wyłączonym „Ekranie powitalnym” (przełącznik ukrywa teraz tylko powitanie i podpowiedzi).
+- Po zadaniu pytania zamiast prostokątnego wskaźnika „Myślę…” pojawia się mała, płynna i wyrazista orba (kurczy się z dużego rozmiaru), a po rozpoczęciu odpowiedzi zamienia się w chip „Myślenie (x s)”.
+- Wersja 1.5, versionCode 15.
+
 ## 1.4 — 2026-12-26
 
 - Etap 2 dokończony: karty modeli z metadanymi GGUF (kwantyzacja, architektura, natywny kontekst), weryfikacja SHA-256 pobranych plików, automatyczne ponawianie pobierania (do 3 prób, z wznawianiem).

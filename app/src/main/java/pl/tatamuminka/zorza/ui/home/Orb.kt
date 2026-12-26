@@ -1,15 +1,21 @@
 package pl.tatamuminka.zorza.ui.home
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -18,7 +24,10 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import pl.tatamuminka.zorza.settings.AnimationVariant
@@ -129,4 +138,74 @@ private fun DrawScope.glow(center: Offset, radius: Float, color: Color) {
         radius = radius,
         center = center,
     )
+}
+
+
+/**
+ * Small, vivid orb used as the "thinking" indicator: when a question is sent
+ * the big orb appears to shrink into this one while waiting for the first token.
+ */
+@Composable
+fun MiniOrb(
+    settings: AppSettings,
+    time: State<Float>,
+    modifier: Modifier = Modifier,
+    size: Dp = 30.dp,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    val scale by animateFloatAsState(
+        targetValue = if (appeared) 1f else 2.8f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 260f),
+        label = "miniOrbScale",
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "miniOrbAlpha",
+    )
+    Canvas(
+        modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+            },
+    ) {
+        val t = time.value
+        val c = center
+        val r = this.size.minDimension / 2f
+        val primary = scheme.primary
+        val secondary = scheme.secondary
+        val tertiary = scheme.tertiary
+
+        if (settings.reduceMotion) {
+            glow(c, r * 0.85f, primary.copy(alpha = 0.75f))
+            return@Canvas
+        }
+
+        val pulse = 1f + 0.08f * sin(t * TWO_PI / 2.8f)
+        val ox = sin(t * TWO_PI / 5.1f) * r * 0.16f
+        val oy = cos(t * TWO_PI / 4.3f) * r * 0.14f
+
+        glow(c, r * 1.02f * pulse, primary.copy(alpha = 0.35f))
+        glow(c + Offset(ox, oy), r * 0.86f * pulse, primary.copy(alpha = 0.90f))
+        glow(c + Offset(-ox, -oy), r * 0.62f * pulse, secondary.copy(alpha = 0.60f))
+        glow(c + Offset(oy * 0.5f, -ox * 0.5f), r * 0.44f * pulse, tertiary.copy(alpha = 0.50f))
+        val core = lerp(primary, Color.White, 0.6f)
+        glow(c + Offset(ox * 0.3f, oy * 0.3f), r * 0.24f * pulse, core.copy(alpha = 0.95f))
+
+        rotate(t * 140f) {
+            drawCircle(
+                color = primary.copy(alpha = 0.55f),
+                radius = r * 0.96f,
+                style = Stroke(
+                    width = 1.2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.40f, r * 0.28f)),
+                ),
+            )
+        }
+    }
 }
