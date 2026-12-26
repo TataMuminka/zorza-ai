@@ -13,14 +13,17 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import pl.tatamuminka.zorza.engine.EngineController
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.settings.SettingsRepository
 import pl.tatamuminka.zorza.ui.home.HomeScreen
@@ -35,7 +38,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val scope = rememberCoroutineScope()
             val settings by repository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+            val controller = remember { EngineController() }
+            val modelStatus by controller.status.collectAsStateWithLifecycle()
             var showSettings by rememberSaveable { mutableStateOf(false) }
+
+            LaunchedEffect(settings.modelPath) {
+                controller.load(scope, settings.modelPath)
+            }
 
             ZorzaTheme(settings) {
                 Surface(
@@ -59,6 +68,7 @@ class MainActivity : ComponentActivity() {
                             SettingsScreen(
                                 settings = settings,
                                 onBack = { showSettings = false },
+                                onModelPath = { path -> scope.launch { repository.setModelPath(path) } },
                                 onThemeMode = { value -> scope.launch { repository.setThemeMode(value) } },
                                 onMaterialYou = { value -> scope.launch { repository.setMaterialYou(value) } },
                                 onPalette = { value -> scope.launch { repository.setPalette(value) } },
@@ -72,6 +82,8 @@ class MainActivity : ComponentActivity() {
                         } else {
                             HomeScreen(
                                 settings = settings,
+                                modelStatus = modelStatus,
+                                controller = controller,
                                 onOpenSettings = { showSettings = true },
                             )
                         }

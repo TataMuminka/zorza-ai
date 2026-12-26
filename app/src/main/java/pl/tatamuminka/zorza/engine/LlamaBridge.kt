@@ -1,0 +1,40 @@
+package pl.tatamuminka.zorza.engine
+
+/** Direct JNI bindings to the native llama.cpp wrapper (`libzorza_llama.so`). */
+internal object LlamaBridge {
+
+    init {
+        System.loadLibrary("zorza_llama")
+    }
+
+    external fun nativeVersion(): String
+
+    external fun nativeLoadModel(path: String, nCtx: Int, nThreads: Int, nThreadsBatch: Int): Long
+
+    external fun nativeFreeModel(handle: Long)
+
+    external fun nativeModelDesc(handle: Long): String?
+
+    external fun nativeContextSize(handle: Long): Int
+
+    external fun nativeFormatChat(
+        handle: Long,
+        roles: Array<String>,
+        contents: Array<String>,
+        addAssistant: Boolean,
+    ): String?
+
+    external fun nativeStartGeneration(
+        handle: Long,
+        prompt: String,
+        maxTokens: Int,
+        temperature: Float,
+        topK: Int,
+        topP: Float,
+        repeatPenalty: Float,
+    ): Boolean
+
+    external fun nativeNextToken(handle: Long): String?
+
+    external fun nativeStopGeneration(handle: Long)
+}

@@ -13,7 +13,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -52,7 +50,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -68,36 +66,31 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pl.tatamuminka.zorza.R
+import pl.tatamuminka.zorza.engine.ChatTurn
+import pl.tatamuminka.zorza.engine.EngineController
+import pl.tatamuminka.zorza.engine.GenerationParams
+import pl.tatamuminka.zorza.engine.ModelStatus
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.ui.anim.rememberMotionActive
 import pl.tatamuminka.zorza.ui.anim.rememberMotionTime
 import pl.tatamuminka.zorza.ui.anim.variantSpec
+import java.io.File
 import java.util.Locale
 import kotlin.math.sin
-
-sealed interface Segment {
-    val text: String
-    val length: Int get() = text.length
-
-    data class Para(override val text: String) : Segment
-    data class Bullet(override val text: String) : Segment
-    data class Code(override val text: String) : Segment
-}
 
 enum class AssistantPhase { Thinking, Answering, Done }
 
@@ -106,16 +99,21 @@ sealed interface UiMessage {
 
     data class User(override val id: Long, val text: String) : UiMessage
 
-    class Assistant(override val id: Long, val segments: List<Segment>) : UiMessage {
+    class Assistant(override val id: Long) : UiMessage {
         var phase by mutableStateOf(AssistantPhase.Thinking)
         var thinkSecs by mutableFloatStateOf(0f)
-        var revealed by mutableIntStateOf(0)
-        val total: Int = segments.sumOf { it.length }
+        var text by mutableStateOf("")
+        var error by mutableStateOf<String?>(null)
     }
 }
 
 @Composable
-fun HomeScreen(settings: AppSettings, onOpenSettings: () -> Unit) {
+fun HomeScreen(
+    settings: AppSettings,
+    modelStatus: ModelStatus,
+    controller: EngineController,
+    onOpenSettings: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     val spec = variantSpec(settings.variant)
     val motionActive = rememberMotionActive(settings.reduceMotion)
@@ -131,57 +129,78 @@ fun HomeScreen(settings: AppSettings, onOpenSettings: () -> Unit) {
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
-    val paragraphs = stringArrayResource(R.array.demo_paragraphs)
-    val bullets = stringArrayResource(R.array.demo_bullets)
-    val code = stringResource(R.string.demo_code)
+    val modelReady = modelStatus is ModelStatus.Ready
 
-    fun buildSegments(): List<Segment> = buildList {
-        paragraphs.forEach { add(Segment.Para(it)) }
-        bullets.forEach { add(Segment.Bullet(it)) }
-        add(Segment.Code(code))
+    fun buildTurns(): List<ChatTurn> = buildList {
+        messages.forEach { message ->
+            when (message) {
+                is UiMessage.User -> add(ChatTurn("user", message.text))
+                is UiMessage.Assistant -> if (message.text.isNotEmpty()) add(ChatTurn("assistant", message.text))
+            }
+        }
     }
 
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || streaming) return
+        if (!modelReady) {
+            onOpenSettings()
+            return
+        }
         input = ""
         focusManager.clearFocus()
         messages.add(UiMessage.User(nextId++, trimmed))
-        val assistant = UiMessage.Assistant(nextId++, buildSegments())
+        val assistant = UiMessage.Assistant(nextId++)
         messages.add(assistant)
         streaming = true
         contextUse = 0.06f
+
+        val prompt = controller.engine.buildPrompt(buildTurns())
         replyJob = scope.launch {
             listState.scrollToItem(messages.lastIndex)
-            delay(1400)
-            assistant.thinkSecs = 1.4f
-            assistant.phase = AssistantPhase.Answering
-            contextUse = 0.11f
-            var revealedChars = 0f
-            var last = System.nanoTime()
-            while (revealedChars < assistant.total) {
-                delay(33)
-                val now = System.nanoTime()
-                revealedChars += CHARS_PER_SECOND * (now - last) / 1_000_000_000f
-                last = now
-                assistant.revealed = minOf(assistant.total, revealedChars.toInt())
-                listState.scrollToItem(messages.lastIndex)
+            val started = System.nanoTime()
+            var firstPiece = true
+            try {
+                controller.engine.generate(prompt, GenerationParams()).collect { piece ->
+                    if (firstPiece) {
+                        assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
+                        assistant.phase = AssistantPhase.Answering
+                        contextUse = 0.11f
+                        firstPiece = false
+                    }
+                    assistant.text += piece
+                    listState.scrollToItem(messages.lastIndex)
+                }
+                if (assistant.phase == AssistantPhase.Thinking) {
+                    assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
+                }
+                assistant.phase = AssistantPhase.Done
+                contextUse = 0.14f
+            } catch (cancelled: CancellationException) {
+                assistant.phase = AssistantPhase.Done
+                throw cancelled
+            } catch (error: Throwable) {
+                assistant.phase = AssistantPhase.Done
+                assistant.error = error.message ?: "Error"
+            } finally {
+                streaming = false
             }
-            assistant.phase = AssistantPhase.Done
-            contextUse = 0.14f
-            streaming = false
         }
     }
 
     fun stop() {
+        controller.engine.stop()
         replyJob?.cancel()
         replyJob = null
         streaming = false
         val last = messages.lastOrNull()
-        if (last is UiMessage.Assistant) last.phase = AssistantPhase.Done
+        if (last is UiMessage.Assistant && last.phase != AssistantPhase.Done) {
+            last.phase = AssistantPhase.Done
+        }
     }
 
     fun newChat() {
+        controller.engine.stop()
         replyJob?.cancel()
         replyJob = null
         streaming = false
@@ -202,6 +221,7 @@ fun HomeScreen(settings: AppSettings, onOpenSettings: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             ChatTopBar(
                 hasMessages = messages.isNotEmpty(),
+                modelStatus = modelStatus,
                 onOpenSettings = onOpenSettings,
                 onNewChat = ::newChat,
             )
@@ -225,10 +245,15 @@ fun HomeScreen(settings: AppSettings, onOpenSettings: () -> Unit) {
                     }
                 }
             }
+            if (!modelReady) {
+                ModelHint(status = modelStatus, onClick = onOpenSettings)
+            }
             Composer(
                 input = input,
                 onInput = { input = it },
                 streaming = streaming,
+                sendEnabled = modelReady,
+                modelStatus = modelStatus,
                 onSend = { send(input) },
                 onStop = ::stop,
                 settings = settings,
@@ -238,11 +263,20 @@ fun HomeScreen(settings: AppSettings, onOpenSettings: () -> Unit) {
     }
 }
 
-private const val CHARS_PER_SECOND = 150f
-
 @Composable
-private fun ChatTopBar(hasMessages: Boolean, onOpenSettings: () -> Unit, onNewChat: () -> Unit) {
+private fun ChatTopBar(
+    hasMessages: Boolean,
+    modelStatus: ModelStatus,
+    onOpenSettings: () -> Unit,
+    onNewChat: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
+    val subtitle = when (modelStatus) {
+        ModelStatus.None -> stringResource(R.string.model_none)
+        is ModelStatus.Loading -> stringResource(R.string.model_loading)
+        is ModelStatus.Ready -> File(modelStatus.path).name
+        is ModelStatus.Error -> stringResource(R.string.model_error)
+    }
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -252,16 +286,18 @@ private fun ChatTopBar(hasMessages: Boolean, onOpenSettings: () -> Unit, onNewCh
         }
         Column(Modifier.weight(1f)) {
             Text(
-                text = stringResource(if (hasMessages) R.string.chat_title_demo else R.string.new_chat),
+                text = stringResource(if (hasMessages) R.string.chat_title else R.string.new_chat),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(R.string.model_subtitle),
+                text = subtitle,
                 style = MaterialTheme.typography.labelMedium,
                 color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         IconButton(onClick = onNewChat) {
@@ -433,8 +469,22 @@ private fun AssistantBlock(msg: UiMessage.Assistant, settings: AppSettings) {
             AssistantPhase.Thinking -> ThinkingIndicator(settings.reduceMotion)
             AssistantPhase.Answering, AssistantPhase.Done -> ThinkingCollapsed(msg.thinkSecs)
         }
-        if (msg.phase != AssistantPhase.Thinking) {
-            AnswerBlock(msg, settings.reduceMotion)
+        if (msg.text.isNotEmpty()) {
+            Text(
+                text = msg.text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = scheme.onSurface,
+            )
+        }
+        msg.error?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.error,
+            )
+        }
+        if (msg.phase == AssistantPhase.Answering) {
+            Caret(settings.reduceMotion)
         }
     }
 }
@@ -506,45 +556,6 @@ private fun ThinkingCollapsed(seconds: Float) {
 }
 
 @Composable
-private fun AnswerBlock(msg: UiMessage.Assistant, reduceMotion: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    val typography = MaterialTheme.typography
-    var budget = msg.revealed
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (segment in msg.segments) {
-            if (budget <= 0) break
-            val visible = if (budget >= segment.length) segment.text else segment.text.take(budget)
-            when (segment) {
-                is Segment.Para -> Text(visible, style = typography.bodyLarge, color = scheme.onSurface)
-                is Segment.Bullet -> Row(Modifier.fillMaxWidth()) {
-                    Text("•", modifier = Modifier.width(14.dp), style = typography.bodyLarge, color = scheme.onSurfaceVariant)
-                    Text(visible, style = typography.bodyLarge, color = scheme.onSurface)
-                }
-                is Segment.Code -> Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(scheme.surfaceContainerHigh.copy(alpha = 0.85f))
-                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                        .horizontalScroll(rememberScrollState())
-                        .padding(12.dp),
-                ) {
-                    Text(
-                        text = visible,
-                        style = typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = scheme.onSurface,
-                    )
-                }
-            }
-            budget -= segment.length
-        }
-        if (msg.phase == AssistantPhase.Answering) {
-            Caret(reduceMotion)
-        }
-    }
-}
-
-@Composable
 private fun Caret(reduceMotion: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val blink = if (reduceMotion) {
@@ -570,10 +581,38 @@ private fun Caret(reduceMotion: Boolean) {
 }
 
 @Composable
+private fun ModelHint(status: ModelStatus, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val text = when (status) {
+        ModelStatus.None -> stringResource(R.string.model_none_hint)
+        is ModelStatus.Loading -> stringResource(R.string.model_loading)
+        is ModelStatus.Error -> status.message
+        is ModelStatus.Ready -> return
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(scheme.primary.copy(alpha = 0.10f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = scheme.onSurface,
+        )
+    }
+}
+
+@Composable
 private fun Composer(
     input: String,
     onInput: (String) -> Unit,
     streaming: Boolean,
+    sendEnabled: Boolean,
+    modelStatus: ModelStatus,
     onSend: () -> Unit,
     onStop: () -> Unit,
     settings: AppSettings,
@@ -582,6 +621,10 @@ private fun Composer(
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(28.dp)
     val sendLabel = stringResource(if (streaming) R.string.stop else R.string.send)
+    val modelChipText = when (modelStatus) {
+        is ModelStatus.Ready -> File(modelStatus.path).name.removeSuffix(".gguf").take(18)
+        else -> stringResource(R.string.model_chip_none)
+    }
 
     Box(
         Modifier
@@ -614,7 +657,7 @@ private fun Composer(
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.model_chip) + " ▾",
+                    text = modelChipText,
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.onSurface,
                     maxLines = 1,
@@ -653,9 +696,11 @@ private fun Composer(
                 animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
                 label = "sendCorner",
             )
+            val sendAlpha = if (streaming || sendEnabled) 1f else 0.4f
             Box(
                 Modifier
                     .size(38.dp)
+                    .alpha(sendAlpha)
                     .clip(RoundedCornerShape(corner))
                     .background(scheme.primary)
                     .clickable(onClick = if (streaming) onStop else onSend)

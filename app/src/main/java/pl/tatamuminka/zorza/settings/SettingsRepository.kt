@@ -36,6 +36,7 @@ class SettingsRepository(context: Context) {
                 intensity = prefs[Keys.INTENSITY] ?: 1f,
                 softness = prefs[Keys.SOFTNESS] ?: 90f,
                 reduceMotion = prefs[Keys.REDUCE_MOTION] ?: false,
+                modelPath = prefs[Keys.MODEL_PATH]?.takeIf { it.isNotBlank() },
             )
         }
 
@@ -49,6 +50,10 @@ class SettingsRepository(context: Context) {
     suspend fun setSoftness(value: Float) = store.edit { it[Keys.SOFTNESS] = value }
     suspend fun setReduceMotion(value: Boolean) = store.edit { it[Keys.REDUCE_MOTION] = value }
 
+    suspend fun setModelPath(value: String?) = store.edit {
+        if (value.isNullOrBlank()) it.remove(Keys.MODEL_PATH) else it[Keys.MODEL_PATH] = value
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -59,5 +64,6 @@ class SettingsRepository(context: Context) {
         val INTENSITY = floatPreferencesKey("anim_intensity")
         val SOFTNESS = floatPreferencesKey("anim_softness")
         val REDUCE_MOTION = booleanPreferencesKey("anim_reduce")
+        val MODEL_PATH = stringPreferencesKey("model_path")
     }
 }

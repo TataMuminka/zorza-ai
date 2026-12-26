@@ -1,7 +1,12 @@
 package pl.tatamuminka.zorza.ui.settings
 
+import android.content.Context
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,14 +42,21 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,7 +67,11 @@ import pl.tatamuminka.zorza.settings.AnimationVariant
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.settings.ThemeModePref
 import pl.tatamuminka.zorza.ui.theme.Palette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.ui.theme.Palettes
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -63,6 +80,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     settings: AppSettings,
     onBack: () -> Unit,
+    onModelPath: (String?) -> Unit,
     onThemeMode: (ThemeModePref) -> Unit,
     onMaterialYou: (Boolean) -> Unit,
     onPalette: (String) -> Unit,
@@ -104,6 +122,9 @@ fun SettingsScreen(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            SectionTitle(stringResource(R.string.section_model))
+            ModelCard(modelPath = settings.modelPath, onModelPath = onModelPath)
+
             SectionTitle(stringResource(R.string.section_appearance))
             AppearanceCard(
                 settings = settings,
@@ -421,4 +442,76 @@ private fun SliderRow(
             valueRange = range,
         )
     }
+}
+
+
+@Composable
+private fun ModelCard(modelPath: String?, onModelPath: (String?) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val name = queryDisplayName(context, uri) ?: "model.gguf"
+                        val dir = File(context.filesDir, "models").apply { mkdirs() }
+                        val target = File(dir, name)
+                        val stream = context.contentResolver.openInputStream(uri)
+                            ?: error("Cannot open the selected file")
+                        stream.use { input ->
+                            target.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        target.absolutePath
+                    }.getOrNull()
+                }
+                busy = false
+                if (imported != null) onModelPath(imported)
+            }
+        }
+    }
+    val scheme = MaterialTheme.colorScheme
+    SettingsCard {
+        Text(
+            text = stringResource(R.string.model_current),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = modelPath?.let { File(it).name } ?: stringResource(R.string.model_none),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                Text(stringResource(R.string.model_pick))
+            }
+            if (modelPath != null) {
+                TextButton(onClick = { onModelPath(null) }, enabled = !busy) {
+                    Text(stringResource(R.string.model_clear))
+                }
+            }
+        }
+        if (busy) {
+            Text(
+                text = stringResource(R.string.model_copying),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.primary,
+            )
+        }
+    }
+}
+
+private fun queryDisplayName(context: Context, uri: Uri): String? {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0) return cursor.getString(index)
+        }
+    }
+    return null
 }

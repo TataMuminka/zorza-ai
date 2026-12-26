@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2 — 2026-12-26
+
+- Silnik llama.cpp (v1.1.1) jako natywny moduł JNI (`libzorza_llama.so`), ABI arm64-v8a + x86_64 w jednym APK.
+- Prawdziwe generowanie odpowiedzi w czacie: szablon czatu modelu (z fallbackiem ChatML), strumieniowanie tokenów, zatrzymywanie, obsługa błędów.
+- Wybór modelu GGUF w Ustawieniach (systemowy wybór pliku, kopia do pamięci aplikacji), ładowanie modelu w tle, status modelu na ekranie głównym.
+- Lokalna łatka llama.cpp pod bionic (`third_party/llama.cpp/PATCHES.md`).
+- Wersja 0.2, versionCode 2.
+
 ## 0.1 — 2026-12-26
 
 - Szkielet projektu Android: Kotlin 2.4.20, Jetpack Compose, AGP 9.4.0, Gradle 9.7.1, `minSdk 26`, `targetSdk 36`.

@@ -4,9 +4,7 @@
 
     <!-- Chat -->
     <string name="new_chat">New chat</string>
-    <string name="chat_title_demo">Sorting comparison</string>
-    <string name="model_subtitle">Gemma 4 E2B · Q4_K_M</string>
-    <string name="model_chip">Gemma 4 E2B</string>
+    <string name="chat_title">Chat</string>
     <string name="greeting_title">How can I help?</string>
     <string name="greeting_subtitle">Runs locally — no internet, no account.</string>
     <string name="suggestion_1">Compare quicksort and merge sort</string>
@@ -21,18 +19,19 @@
     <string name="new_chat_action">New chat</string>
     <string name="thinking_now">Thinking…</string>
     <string name="thinking_done">Thinking (%1$s s)</string>
-    <string name="assistant_header">Gemma 4 E2B · now</string>
-    <string name="context_usage">Context</string>
+    <string name="assistant_header">Assistant · now</string>
 
-    <!-- Demo answer -->
-    <string-array name="demo_paragraphs">
-        <item>In short: both sort by dividing and merging, but quicksort picks a pivot and partitions by its value, while merge sort splits in half and merges back.</item>
-    </string-array>
-    <string-array name="demo_bullets">
-        <item>Quicksort — O(n log n) on average, usually the fastest in memory; O(n²) in the worst case.</item>
-        <item>Merge sort — always O(n log n), stable, but needs extra memory.</item>
-    </string-array>
-    <string name="demo_code">"def quicksort(arr):\n    if len(arr) &lt;= 1:\n        return arr\n    pivot = arr[len(arr) // 2]\n    left = [x for x in arr if x &lt; pivot]\n    right = [x for x in arr if x &gt; pivot]\n    return quicksort(left) + [pivot] + quicksort(right)"</string>
+    <!-- Model -->
+    <string name="model_none">No model</string>
+    <string name="model_loading">Loading model…</string>
+    <string name="model_error">Model error</string>
+    <string name="model_none_hint">No model — pick a GGUF file in Settings</string>
+    <string name="model_chip_none">No model</string>
+    <string name="model_pick">Choose GGUF file</string>
+    <string name="model_clear">Clear model selection</string>
+    <string name="model_current">Current model</string>
+    <string name="model_copying">Copying model…</string>
+    <string name="section_model">Model</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

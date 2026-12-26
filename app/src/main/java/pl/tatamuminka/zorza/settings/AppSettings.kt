@@ -23,4 +23,5 @@ data class AppSettings(
     val intensity: Float = 1f,
     val softness: Float = 90f,
     val reduceMotion: Boolean = false,
+    val modelPath: String? = null,
 )

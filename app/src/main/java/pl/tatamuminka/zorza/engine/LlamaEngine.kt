@@ -1,0 +1,113 @@
+package pl.tatamuminka.zorza.engine
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+
+data class EngineConfig(
+    val contextSize: Int = 2048,
+    val threads: Int = 4,
+    val threadsBatch: Int = 4,
+)
+
+data class GenerationParams(
+    val maxTokens: Int = 512,
+    val temperature: Float = 0.8f,
+    val topK: Int = 40,
+    val topP: Float = 0.95f,
+    val repeatPenalty: Float = 1.1f,
+)
+
+data class ChatTurn(val role: String, val content: String)
+
+/** High-level wrapper around the native llama.cpp session. */
+class LlamaEngine {
+
+    @Volatile
+    private var handle: Long = 0L
+
+    val isLoaded: Boolean get() = handle != 0L
+
+    @Synchronized
+    fun load(modelPath: String, config: EngineConfig = EngineConfig()): Boolean {
+        unload()
+        val loaded = LlamaBridge.nativeLoadModel(
+            modelPath,
+            config.contextSize,
+            config.threads,
+            config.threadsBatch,
+        )
+        handle = loaded
+        return loaded != 0L
+    }
+
+    @Synchronized
+    fun unload() {
+        val current = handle
+        handle = 0L
+        if (current != 0L) LlamaBridge.nativeFreeModel(current)
+    }
+
+    fun modelDesc(): String? = handle.takeIf { it != 0L }?.let { LlamaBridge.nativeModelDesc(it) }
+
+    fun contextSize(): Int = handle.takeIf { it != 0L }?.let { LlamaBridge.nativeContextSize(it) } ?: 0
+
+    /**
+     * Formats the conversation with the model's own chat template. Falls back to
+     * ChatML when the model has no template known to llama.cpp.
+     */
+    fun buildPrompt(turns: List<ChatTurn>): String {
+        val h = handle
+        if (h != 0L) {
+            val roles = turns.map { it.role }.toTypedArray()
+            val contents = turns.map { it.content }.toTypedArray()
+            val formatted = LlamaBridge.nativeFormatChat(h, roles, contents, true)
+            if (!formatted.isNullOrEmpty()) return formatted
+        }
+        return buildString {
+            turns.forEach {
+                append("<|im_start|>").append(it.role).append('\n').append(it.content).append("<|im_end|>\n")
+            }
+            append("<|im_start|>assistant\n")
+        }
+    }
+
+    /** Streams generated text pieces. Cancelling the collector stops generation. */
+    fun generate(prompt: String, params: GenerationParams = GenerationParams()): Flow<String> = flow {
+        val h = handle
+        check(h != 0L) { "Model not loaded" }
+        val started = LlamaBridge.nativeStartGeneration(
+            h,
+            prompt,
+            params.maxTokens,
+            params.temperature,
+            params.topK,
+            params.topP,
+            params.repeatPenalty,
+        )
+        check(started) { "Generation failed to start" }
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val piece = LlamaBridge.nativeNextToken(h) ?: break
+                if (piece.isNotEmpty()) emit(piece)
+            }
+        } finally {
+            LlamaBridge.nativeStopGeneration(h)
+        }
+    }.flowOn(Dispatchers.Default)
+
+    fun stop() {
+        val h = handle
+        if (h != 0L) LlamaBridge.nativeStopGeneration(h)
+    }
+
+    companion object {
+        fun nativeVersion(): String = LlamaBridge.nativeVersion()
+
+        fun defaultThreads(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
+    }
+}

@@ -17,10 +17,22 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
 
-        // Universal APK: no ABI splits. When native libraries (llama.cpp) are added,
-        // keep all supported ABIs in one APK via ndk.abiFilters:
-        //   ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
-        // and leave splits disabled.
+        // Universal APK: no ABI splits, all supported ABIs go into one APK.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DANDROID_STL=c++_shared")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildTypes {

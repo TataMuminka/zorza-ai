@@ -3,9 +3,7 @@
     <string name="app_name">Zorza AI</string>
 
     <string name="new_chat">Nowa rozmowa</string>
-    <string name="chat_title_demo">Porównanie sortowania</string>
-    <string name="model_subtitle">Gemma 4 E2B · Q4_K_M</string>
-    <string name="model_chip">Gemma 4 E2B</string>
+    <string name="chat_title">Rozmowa</string>
     <string name="greeting_title">Jak mogę pomóc?</string>
     <string name="greeting_subtitle">Model działa lokalnie — bez internetu i bez konta.</string>
     <string name="suggestion_1">Porównaj quicksort i merge sort</string>
@@ -20,17 +18,18 @@
     <string name="new_chat_action">Nowa rozmowa</string>
     <string name="thinking_now">Myślę…</string>
     <string name="thinking_done">Myślenie (%1$s s)</string>
-    <string name="assistant_header">Gemma 4 E2B · teraz</string>
-    <string name="context_usage">Kontekst</string>
+    <string name="assistant_header">Asystent · teraz</string>
 
-    <string-array name="demo_paragraphs">
-        <item>Prosto mówiąc: oba sortują przez dzielenie i scalanie, ale quicksort wybiera „pivot” i dzieli po jego wartości, a merge sort dzieli na pół i scala.</item>
-    </string-array>
-    <string-array name="demo_bullets">
-        <item>Quicksort — średnio O(n log n), w praktyce najszybszy w pamięci; gorzej w najgorszym przypadku O(n²).</item>
-        <item>Merge sort — zawsze O(n log n), stabilny, ale potrzebuje dodatkowej pamięci.</item>
-    </string-array>
-    <string name="demo_code">"def quicksort(arr):\n    if len(arr) &lt;= 1:\n        return arr\n    pivot = arr[len(arr) // 2]\n    left = [x for x in arr if x &lt; pivot]\n    right = [x for x in arr if x &gt; pivot]\n    return quicksort(left) + [pivot] + quicksort(right)"</string>
+    <string name="model_none">Brak modelu</string>
+    <string name="model_loading">Ładowanie modelu…</string>
+    <string name="model_error">Błąd modelu</string>
+    <string name="model_none_hint">Brak modelu — wybierz plik GGUF w ustawieniach</string>
+    <string name="model_chip_none">Brak modelu</string>
+    <string name="model_pick">Wybierz plik GGUF</string>
+    <string name="model_clear">Usuń wybór modelu</string>
+    <string name="model_current">Wybrany model</string>
+    <string name="model_copying">Kopiowanie modelu…</string>
+    <string name="section_model">Model</string>
 
     <string name="settings_title">Ustawienia</string>
     <string name="back">Wróć</string>
