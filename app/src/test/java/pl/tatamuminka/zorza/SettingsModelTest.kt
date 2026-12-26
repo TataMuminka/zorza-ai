@@ -21,10 +21,10 @@ class SettingsModelTest {
     @Test
     fun palettesCoverAllThemesFromDesign() {
         assertEquals(
-            listOf("carbonfox", "rosepine", "lucent-orng", "ayu", "material"),
+            listOf("zorza", "carbonfox", "rosepine", "lucent-orng", "ayu", "material"),
             Palettes.map { it.key },
         )
-        assertEquals(DefaultPaletteKey, Palettes.last().key)
+        assertEquals(DefaultPaletteKey, Palettes.first().key)
     }
 
     @Test
@@ -54,7 +54,7 @@ class SettingsModelTest {
         assertEquals(1f, defaults.intensity, 0f)
         assertEquals(90f, defaults.softness, 0f)
         assertEquals(AnimationVariant.FULL, defaults.variant)
-        assertEquals("material", defaults.palette)
+        assertEquals("zorza", defaults.palette)
         assertEquals(false, defaults.reduceMotion)
         assertEquals(2048, defaults.contextSize)
         assertEquals(1024, defaults.maxTokens)

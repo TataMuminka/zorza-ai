@@ -19,6 +19,26 @@ data class Palette(
 )
 
 val Palettes: List<Palette> = listOf(
+    // The palette from the original "living screen" prototype: Material 3
+    // baseline purple with a warm pink tertiary (the "aurora" look).
+    Palette(
+        key = "zorza",
+        name = "Zorza",
+        light = PaletteTone(
+            neutral = Color(0xFFFEF7FF),
+            ink = Color(0xFF1D1B20),
+            primary = Color(0xFF6750A4),
+            accent = Color(0xFF625B71),
+            info = Color(0xFF7D5260),
+        ),
+        dark = PaletteTone(
+            neutral = Color(0xFF141218),
+            ink = Color(0xFFE6E0E9),
+            primary = Color(0xFFD0BCFF),
+            accent = Color(0xFFCCC2DC),
+            info = Color(0xFFEFB8C8),
+        ),
+    ),
     Palette(
         key = "carbonfox",
         name = "Carbonfox",
@@ -111,6 +131,6 @@ val Palettes: List<Palette> = listOf(
     ),
 )
 
-val DefaultPaletteKey: String = "material"
+val DefaultPaletteKey: String = "zorza"
 
-fun paletteByKey(key: String): Palette = Palettes.firstOrNull { it.key == key } ?: Palettes.last()
+fun paletteByKey(key: String): Palette = Palettes.firstOrNull { it.key == key } ?: Palettes.first()

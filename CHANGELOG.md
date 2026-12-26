@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1 — 2026-12-26
+
+- Nowy motyw kolorystyczny „Zorza” — paleta z pierwotnego prototypu (fiolet Material You: #D0BCFF, #CCC2DC, #EFB8C8 w ciemnym; #6750A4, #625B71, #7D5260 w jasnym), ustawiona jako domyślna.
+- Wersja 1.1, versionCode 11.
+
 ## 1.0 — 2026-12-26
 
 - Etap 2 (część 1): menedżer modeli — ekran „Modele” z sekcjami Polecane / Pobrane / Hugging Face.

@@ -30,7 +30,7 @@ class SettingsRepository(context: Context) {
                 themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeModePref.valueOf(it) }.getOrNull() }
                     ?: ThemeModePref.SYSTEM,
                 materialYou = prefs[Keys.MATERIAL_YOU] ?: false,
-                palette = prefs[Keys.PALETTE] ?: "material",
+                palette = prefs[Keys.PALETTE] ?: "zorza",
                 amoled = prefs[Keys.AMOLED] ?: false,
                 variant = AnimationVariant.fromKey(prefs[Keys.VARIANT]),
                 speed = prefs[Keys.SPEED] ?: 1f,

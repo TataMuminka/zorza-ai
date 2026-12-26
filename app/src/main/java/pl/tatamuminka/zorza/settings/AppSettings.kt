@@ -16,7 +16,7 @@ enum class AnimationVariant(val key: String) {
 data class AppSettings(
     val themeMode: ThemeModePref = ThemeModePref.SYSTEM,
     val materialYou: Boolean = false,
-    val palette: String = "material",
+    val palette: String = "zorza",
     val amoled: Boolean = false,
     val variant: AnimationVariant = AnimationVariant.FULL,
     val speed: Float = 1f,
