@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19 — 2026-12-26
+
+- Naprawa regresji wydajności: auto-wątki znów liczą połowę rdzeni (na Pixelu 4, wcześniej przez próg 85% było ich tylko 2 — stąd prompt 824 tokenów trwał 21 s).
+- arm64-v8a budowane z `-march=armv8.2-a+dotprod+fp16` — ggml używa instrukcji DOTPROD/FP16 w mnożeniu macierzy kwantyzowanych (w logu widać było tylko NEON/ARM_FMA/REPACK).
+- Wersja 1.19, versionCode 29.
+
 ## 1.18 — 2026-12-26
 
 - Kwantyzowany KV cache (Q8_0) domyślnie włączony — około połowy pamięci KV, więc większy kontekst (np. 5120) mieści się w limicie RAM.

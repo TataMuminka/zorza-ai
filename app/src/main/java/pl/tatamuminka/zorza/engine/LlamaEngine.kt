@@ -150,23 +150,9 @@ class LlamaEngine {
         }
 
         /**
-         * Picks the number of fast cores (big/medium) from cpufreq: generation is
-         * fastest when it stays off the little efficiency cores.
+         * Number of worker threads: half of the logical cores (big/medium mix),
+         * which on modern 8-core SoCs lands on 4 threads - fast and stable.
          */
-        fun defaultThreads(): Int {
-            val cores = Runtime.getRuntime().availableProcessors()
-            val freqs = (0 until cores).mapNotNull { index ->
-                runCatching {
-                    java.io.File("/sys/devices/system/cpu/cpu$index/cpufreq/cpuinfo_max_freq")
-                        .readText().trim().toLong()
-                }.getOrNull()
-            }
-            if (freqs.isEmpty()) return (cores / 2).coerceIn(2, 6)
-            val max = freqs.max()
-            // Only the prime/big cores: medium cores add contention and slow
-            // down prompt processing on big.LITTLE SoCs.
-            val fast = freqs.count { it >= max * 0.85 }
-            return fast.coerceIn(2, 4)
-        }
+        fun defaultThreads(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
     }
 }

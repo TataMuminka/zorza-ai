@@ -14,6 +14,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Always build native code optimized, even for debug app builds (inference speed).
 set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 
+# Enable ARMv8.2 dot-product and fp16 kernels for ggml on arm64 phones:
+# without them Q4_K matmuls fall back to plain NEON (2-4x slower prompt processing).
+if(ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+    add_compile_options(-march=armv8.2-a+dotprod+fp16)
+    message(STATUS "arm64: enabling armv8.2-a+dotprod+fp16 kernels")
+endif()
+
 # llama.cpp as a vendored subproject: only the core library, no tools/tests/examples.
 set(LLAMA_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
