@@ -51,6 +51,7 @@ class SettingsRepository(context: Context) {
                 gpuOffload = prefs[Keys.GPU_OFFLOAD] ?: false,
                 threads = (prefs[Keys.THREADS] ?: 0).coerceIn(0, 8),
                 quantizedKv = prefs[Keys.KV_QUANTIZED] ?: true,
+                autoCompress = prefs[Keys.AUTO_COMPRESS] ?: true,
             )
         }
 
@@ -90,6 +91,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setKvQuantized(value: Boolean) = store.edit { it[Keys.KV_QUANTIZED] = value }
 
+    suspend fun setAutoCompress(value: Boolean) = store.edit { it[Keys.AUTO_COMPRESS] = value }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -114,5 +117,6 @@ class SettingsRepository(context: Context) {
         val GPU_OFFLOAD = booleanPreferencesKey("gpu_offload")
         val THREADS = intPreferencesKey("threads")
         val KV_QUANTIZED = booleanPreferencesKey("kv_quantized")
+        val AUTO_COMPRESS = booleanPreferencesKey("auto_compress")
     }
 }

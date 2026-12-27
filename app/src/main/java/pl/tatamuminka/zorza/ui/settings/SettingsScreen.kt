@@ -122,6 +122,7 @@ fun SettingsScreen(
     onShareLogs: () -> Unit,
     onThreads: (Int) -> Unit,
     onKvQuantized: (Boolean) -> Unit,
+    onAutoCompress: (Boolean) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -204,6 +205,7 @@ fun SettingsScreen(
                     onGpuOffload = onGpuOffload,
                     onThreads = onThreads,
                     onKvQuantized = onKvQuantized,
+                    onAutoCompress = onAutoCompress,
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_language)) {
@@ -625,6 +627,7 @@ private fun GenerationContent(
     onGpuOffload: (Boolean) -> Unit,
     onThreads: (Int) -> Unit,
     onKvQuantized: (Boolean) -> Unit,
+    onAutoCompress: (Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var localContext by remember(settings.contextSize) { mutableStateOf(settings.contextSize.toFloat()) }
@@ -759,6 +762,17 @@ private fun GenerationContent(
             )
         }
         Switch(checked = settings.quantizedKv, onCheckedChange = onKvQuantized)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.auto_compress_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(R.string.auto_compress_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = settings.autoCompress, onCheckedChange = onAutoCompress)
     }
     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
     val gpuBlocked = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.isGpuBlocked() }.getOrDefault(false) }

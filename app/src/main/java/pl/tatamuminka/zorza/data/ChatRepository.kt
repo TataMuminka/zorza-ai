@@ -74,6 +74,9 @@ class ChatRepository(private val dao: ChatDao) {
     suspend fun setConversationModel(conversationId: Long, path: String?) =
         dao.setModelPath(conversationId, path)
 
+    suspend fun setSummary(conversationId: Long, summary: String, upToMessageId: Long) =
+        dao.setSummary(conversationId, summary, upToMessageId)
+
     suspend fun touch(conversationId: Long) = dao.touch(conversationId, System.currentTimeMillis())
 
     suspend fun delete(conversationId: Long) {

@@ -37,4 +37,5 @@ data class AppSettings(
     val gpuOffload: Boolean = false,
     val threads: Int = 0,
     val quantizedKv: Boolean = true,
+    val autoCompress: Boolean = true,
 )

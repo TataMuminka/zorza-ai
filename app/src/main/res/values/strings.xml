@@ -162,4 +162,9 @@
     <string name="threads_auto">Auto</string>
     <string name="kv_quantized_title">Quantized KV cache (Q8_0)</string>
     <string name="kv_quantized_sub">About half the KV memory — bigger context for the same RAM</string>
+    <string name="auto_compress_title">Automatic history compression</string>
+    <string name="auto_compress_sub">Long conversations are summarised locally so old messages stop slowing down new answers</string>
+    <string name="summary_header">Summary of the earlier conversation:</string>
+    <string name="compress_instruction">Summarise the older part of the conversation between the user and the assistant. Write a concise summary (max 200 words) in English, keeping key facts, decisions, questions and answers and important context. Output only the summary, no comments.</string>
+    <string name="compress_prev_label">Previous summary:</string>
 </resources>

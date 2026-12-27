@@ -159,4 +159,9 @@
     <string name="threads_auto">Auto</string>
     <string name="kv_quantized_title">Kwantyzowany KV cache (Q8_0)</string>
     <string name="kv_quantized_sub">Około połowy pamięci KV — większy kontekst przy tym samym RAM</string>
+    <string name="auto_compress_title">Automatyczna kompresja historii</string>
+    <string name="auto_compress_sub">Długie rozmowy są streszczane lokalnie, żeby stare wiadomości nie spowalniały nowych odpowiedzi</string>
+    <string name="summary_header">Streszczenie wcześniejszej rozmowy:</string>
+    <string name="compress_instruction">Streść starszą część rozmowy użytkownika z asystentem. Napisz zwięzłe streszczenie (maksymalnie 200 słów) po polsku, zachowując kluczowe fakty, ustalenia, pytania i odpowiedzi oraz ważny kontekst. Zwróć wyłącznie streszczenie, bez komentarzy.</string>
+    <string name="compress_prev_label">Poprzednie streszczenie:</string>
 </resources>

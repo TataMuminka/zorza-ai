@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
                                 onShareLogs = { shareDiagnostics(applicationContext, settings) },
                                 onThreads = { value -> scope.launch { repository.setThreads(value) } },
                                 onKvQuantized = { value -> scope.launch { repository.setKvQuantized(value) } },
+                                onAutoCompress = { value -> scope.launch { repository.setAutoCompress(value) } },
                             )
 
                             Screen.MODELS -> ModelManagerScreen(

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21 — 2026-12-26
+
+- Automatyczna kompresja historii (domyślnie włączona): gdy starsze wiadomości zajmują dużo kontekstu, model lokalnie streszcza najstarszą część rozmowy; streszczenie jest dopisywane do promptu systemowego, a streszczone wiadomości przestają być wysyłane do modelu. Ostatnie 4 wiadomości zostają bez zmian, UI nadal pokazuje pełną historię.
+- Migracja bazy v4 (kolumny summary, summaryUpToId), przełącznik w Ustawieniach → Generowanie, testy logiki wyboru wiadomości.
+- Wersja 1.21, versionCode 31.
+
 ## 1.20 — 2026-12-26
 
 - Auto-wątki ograniczone do maks. 4 (pomiary na Pixel 10 Pro: 4 wątki = 112 tok/s, 5 = 98 tok/s, 2 = 62 tok/s).

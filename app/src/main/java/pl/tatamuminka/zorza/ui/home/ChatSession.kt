@@ -22,6 +22,7 @@ import pl.tatamuminka.zorza.data.ChatExport
 import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.ConversationEntity
 import pl.tatamuminka.zorza.data.DiagLog
+import pl.tatamuminka.zorza.data.HistoryCompaction
 import pl.tatamuminka.zorza.data.MessageEntity
 import pl.tatamuminka.zorza.data.ThinkParser
 import pl.tatamuminka.zorza.engine.ChatTurn
@@ -90,6 +91,11 @@ class ChatSession(
     var conversationModelPath by mutableStateOf<String?>(null)
 
     private var replyJob: Job? = null
+    private var compressJob: Job? = null
+
+    /** Compressed summary of the older part of the current conversation. */
+    var historySummary: String = ""
+    var historySummaryUpTo: Long = 0L
 
     /** Emitted when the UI should follow the growing answer to the bottom. */
     val followRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
@@ -109,18 +115,87 @@ class ChatSession(
         return if (nCtx > 0) (used.toFloat() / nCtx).coerceIn(0f, 1f) else 0.02f
     }
 
+    private fun effectiveSystemPrompt(systemPrompt: String): String {
+        if (historySummary.isBlank()) return systemPrompt.trim()
+        val header = appContext.getString(R.string.summary_header)
+        return listOf(systemPrompt.trim(), "$header\n${historySummary.trim()}")
+            .filter { it.isNotBlank() }
+            .joinToString("\n\n")
+    }
+
     private fun buildTurns(systemPrompt: String, excludeAssistantId: Long? = null): List<ChatTurn> = buildList {
-        if (systemPrompt.isNotBlank()) add(ChatTurn("system", systemPrompt.trim()))
+        val fullSystem = effectiveSystemPrompt(systemPrompt)
+        if (fullSystem.isNotBlank()) add(ChatTurn("system", fullSystem))
         messages.forEach { message ->
             when (message) {
-                is UiMessage.User -> add(ChatTurn("user", message.text))
+                is UiMessage.User -> {
+                    val dbId = message.dbMessageId ?: Long.MAX_VALUE
+                    if (dbId > historySummaryUpTo) add(ChatTurn("user", message.text))
+                }
                 is UiMessage.Assistant -> {
-                    if (message.id != excludeAssistantId && message.text.isNotEmpty()) {
+                    val dbId = message.dbMessageId ?: Long.MAX_VALUE
+                    if (dbId > historySummaryUpTo && message.id != excludeAssistantId && message.text.isNotEmpty()) {
                         add(ChatTurn("assistant", message.text))
                     }
                 }
             }
         }
+    }
+
+    private fun maybeAutoCompress(convId: Long) {
+        if (!settings.autoCompress) return
+        if (compressJob?.isActive == true) return
+        compressJob = scope.launch {
+            runCatching { compressHistory(convId) }
+                .onFailure { DiagLog.add("compression error: ${it.message}") }
+        }
+    }
+
+    /**
+     * Folds the oldest messages of the conversation into a local summary once
+     * the history takes a large part of the context window. The summary is
+     * stored in the conversation and prepended to the system prompt; the last
+     * few messages always stay verbatim.
+     */
+    private suspend fun compressHistory(convId: Long) {
+        val conversation = chatRepository.getConversation(convId) ?: return
+        val all = chatRepository.messages(convId)
+        val toCompress = HistoryCompaction.messagesToCompress(all, conversation.summaryUpToId)
+        if (toCompress.size < 2) return
+        val nCtx = controller.engine.contextSize()
+        if (nCtx <= 0) return
+        val estimated = HistoryCompaction.estimateTokens(all)
+        if (estimated < (nCtx * 0.45f).toInt()) return
+
+        val transcript = toCompress.joinToString("\n") { message ->
+            val speaker = if (message.role == "user") "Użytkownik" else "Asystent"
+            "$speaker: " + message.text.take(4000)
+        }
+        val content = buildString {
+            if (conversation.summary.isNotBlank()) {
+                append(appContext.getString(R.string.compress_prev_label)).append('\n')
+                append(conversation.summary.trim()).append("\n\n")
+            }
+            append(appContext.getString(R.string.compress_instruction)).append("\n\n")
+            append(transcript)
+        }
+        val prompt = controller.engine.buildPrompt(listOf(ChatTurn("user", content)))
+        DiagLog.add("history compression start: messages=${toCompress.size}, estTokens=$estimated, nCtx=$nCtx")
+        val out = StringBuilder()
+        controller.engine.generate(
+            prompt,
+            GenerationParams(maxTokens = 350, temperature = 0.3f, topP = 0.9f, topK = 40, minP = 0.05f, repeatPenalty = 1.05f),
+        ).collect { out.append(it) }
+        val summary = out.toString().trim()
+        if (summary.isBlank()) return
+        val upTo = toCompress.maxOf { it.id }
+        chatRepository.setSummary(convId, summary, upTo)
+        if (currentConversation?.id == convId) {
+            historySummary = summary
+            historySummaryUpTo = upTo
+            currentConversation = chatRepository.getConversation(convId)
+        }
+        DiagLog.add("history compression done: upTo=$upTo, summaryChars=${summary.length}")
     }
 
     private suspend fun resolveSystemPrompt(convId: Long?, wasTemporary: Boolean): String =
@@ -151,6 +226,8 @@ class ChatSession(
 
     fun loadConversation(conversation: ConversationEntity) {
         cancelGeneration()
+        compressJob?.cancel()
+        compressJob = null
         scope.launch {
             val loaded = chatRepository.messages(conversation.id)
             messages.clear()
@@ -159,6 +236,8 @@ class ChatSession(
             currentConversation = conversation
             temporary = false
             conversationModelPath = conversation.modelPath
+            historySummary = conversation.summary
+            historySummaryUpTo = conversation.summaryUpToId
             input = ""
             contextUse = 0.02f
             contextTokens = 0
@@ -169,6 +248,10 @@ class ChatSession(
 
     fun startNewChat(temporaryChat: Boolean) {
         cancelGeneration()
+        compressJob?.cancel()
+        compressJob = null
+        historySummary = ""
+        historySummaryUpTo = 0L
         messages.clear()
         nextId = 1L
         input = ""
@@ -345,7 +428,10 @@ class ChatSession(
             if (follow) followRequests.tryEmit(Unit)
         }
 
+        // A background history compression may be using the engine right now.
+        compressJob?.join()
         DiagLog.add("generation start: promptChars=${prompt.length}, maxTokens=${settingsSnapshot.maxTokens}, gpuActive=${controller.gpuActive}")
+        var compressAfter: Long? = null
         try {
             controller.engine.generate(
                 prompt,
@@ -389,6 +475,7 @@ class ChatSession(
             contextUse = refreshContextUsage()
             if (!wasTemporary && convId != null) {
                 withContext(NonCancellable) { persistAssistant(convId, rowId, assistant) }
+                compressAfter = convId
             }
         } catch (cancelled: CancellationException) {
             assistant.phase = AssistantPhase.Done
@@ -408,6 +495,7 @@ class ChatSession(
         } finally {
             streaming = false
         }
+        compressAfter?.let { maybeAutoCompress(it) }
     }
 
     fun stop() {
@@ -427,6 +515,8 @@ class ChatSession(
             currentConversation = null
             temporary = false
             conversationModelPath = null
+            historySummary = ""
+            historySummaryUpTo = 0L
             nextId = 1L
         }
     }

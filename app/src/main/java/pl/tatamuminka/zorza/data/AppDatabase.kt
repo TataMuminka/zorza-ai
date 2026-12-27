@@ -23,6 +23,8 @@ data class ConversationEntity(
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
     val modelPath: String? = null,
+    val summary: String = "",
+    val summaryUpToId: Long = 0,
 )
 
 @Entity(tableName = "messages")
@@ -92,6 +94,9 @@ interface ChatDao {
     @Query("UPDATE conversations SET modelPath = :path WHERE id = :id")
     suspend fun setModelPath(id: Long, path: String?)
 
+    @Query("UPDATE conversations SET summary = :summary, summaryUpToId = :upToId WHERE id = :id")
+    suspend fun setSummary(id: Long, summary: String, upToId: Long)
+
     @Query("UPDATE conversations SET systemPrompt = :prompt WHERE id = :id")
     suspend fun setSystemPrompt(id: Long, prompt: String)
 
@@ -101,7 +106,7 @@ interface ChatDao {
 
 @Database(
     entities = [ConversationEntity::class, MessageEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -126,6 +131,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v4: compressed history summary per conversation. */
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE conversations ADD COLUMN summary TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE conversations ADD COLUMN summaryUpToId INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -133,7 +146,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "zorza.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }
