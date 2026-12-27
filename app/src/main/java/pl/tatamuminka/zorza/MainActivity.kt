@@ -1,5 +1,8 @@
 package pl.tatamuminka.zorza
 
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,6 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import pl.tatamuminka.zorza.data.AppDatabase
 import pl.tatamuminka.zorza.data.ChatRepository
+import pl.tatamuminka.zorza.data.DiagLog
+import pl.tatamuminka.zorza.engine.LlamaEngine
 import pl.tatamuminka.zorza.engine.EngineHolder
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.settings.SettingsRepository
@@ -35,6 +40,31 @@ import pl.tatamuminka.zorza.ui.settings.SettingsScreen
 import pl.tatamuminka.zorza.ui.theme.ZorzaTheme
 
 private enum class Screen { HOME, SETTINGS, MODELS }
+
+private fun shareDiagnostics(context: Context, settings: AppSettings) {
+    val version = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        "${info.versionName} (${if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()})"
+    }.getOrDefault("?")
+    val text = buildString {
+        appendLine("Zorza AI $version")
+        appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+        appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        appendLine("ABI: ${Build.SUPPORTED_ABIS.joinToString()}")
+        appendLine("GPU: ${LlamaEngine.gpuDeviceNames().ifBlank { "-" }}")
+        appendLine("GPU blocked: ${LlamaEngine.isGpuBlocked()}")
+        appendLine("System: ${LlamaEngine.systemInfo()}")
+        appendLine("Settings: gpu=${settings.gpuOffload}, ctx=${settings.contextSize}, maxTokens=${settings.maxTokens}, temp=${settings.temperature}, topP=${settings.topP}, topK=${settings.topK}, minP=${settings.minP}, rep=${settings.repeatPenalty}, seed=${settings.seed}, model=${settings.modelPath?.substringAfterLast('/')}")
+        appendLine("--- events ---")
+        append(DiagLog.dump())
+    }
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+        putExtra(Intent.EXTRA_SUBJECT, "Zorza AI diagnostics")
+    }
+    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,6 +138,7 @@ class MainActivity : ComponentActivity() {
                                 onRepeatPenalty = { value -> scope.launch { repository.setRepeatPenalty(value) } },
                                 onSeed = { value -> scope.launch { repository.setSeed(value) } },
                                 onGpuOffload = { value -> scope.launch { repository.setGpuOffload(value) } },
+                                onShareLogs = { shareDiagnostics(applicationContext, settings) },
                             )
 
                             Screen.MODELS -> ModelManagerScreen(

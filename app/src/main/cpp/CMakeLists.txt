@@ -38,5 +38,5 @@ set(LLAMA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/llama.cpp)
 add_subdirectory(${LLAMA_DIR} ${CMAKE_CURRENT_BINARY_DIR}/llama.cpp EXCLUDE_FROM_ALL)
 
 add_library(zorza_llama SHARED llama_jni.cpp)
-target_include_directories(zorza_llama PRIVATE ${LLAMA_DIR}/include)
+target_include_directories(zorza_llama PRIVATE ${LLAMA_DIR}/include ${LLAMA_DIR}/ggml/include)
 target_link_libraries(zorza_llama PRIVATE llama log)

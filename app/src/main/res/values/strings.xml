@@ -155,4 +155,7 @@
     <string name="gpu_offload_title">GPU acceleration (Vulkan)</string>
     <string name="gpu_offload_sub">Offloads the model to the GPU; falls back to CPU on failure</string>
     <string name="gpu_fallback_error">GPU acceleration failed — switched back to CPU. Tap Regenerate to try again.</string>
+    <string name="gpu_offload_blocked">Not available on this GPU (PowerVR) — the driver does not compute Vulkan kernels correctly</string>
+    <string name="diagnostics_gpu_blocked">GPU offload (Vulkan): blocked on this GPU (PowerVR)</string>
+    <string name="share_logs">Share diagnostic logs</string>
 </resources>

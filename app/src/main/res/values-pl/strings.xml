@@ -152,4 +152,7 @@
     <string name="gpu_offload_title">Akceleracja GPU (Vulkan)</string>
     <string name="gpu_offload_sub">Offload modelu na GPU; przy błędzie automatyczny powrót do CPU</string>
     <string name="gpu_fallback_error">Akceleracja GPU nie powiodła się — silnik wrócił do CPU. Dotknij „Ponów”, aby spróbować jeszcze raz.</string>
+    <string name="gpu_offload_blocked">Niedostępne na tym GPU (PowerVR) — sterownik błędnie liczy jądra Vulkan</string>
+    <string name="diagnostics_gpu_blocked">Offload GPU (Vulkan): zablokowany na tym GPU (PowerVR)</string>
+    <string name="share_logs">Udostępnij logi diagnostyczne</string>
 </resources>

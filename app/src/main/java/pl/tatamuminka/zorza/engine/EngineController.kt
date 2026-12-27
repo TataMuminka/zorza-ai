@@ -1,6 +1,7 @@
 package pl.tatamuminka.zorza.engine
 
 import android.util.Log
+import pl.tatamuminka.zorza.data.DiagLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,11 +44,18 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         gpuActive = false
         loadedGpuOffload = false
         Log.w("ZorzaEngine", "falling back to CPU after GPU failure")
+        DiagLog.add("GPU generation failed - falling back to CPU")
         load(scope, path, loadedContextSize, gpuOffload = false, force = true)
     }
 
     fun load(scope: CoroutineScope, path: String?, contextSize: Int = 2048, gpuOffload: Boolean = false, force: Boolean = false) {
         val current = _status.value
+        val gpuBlocked = gpuOffload && LlamaEngine.isGpuBlocked()
+        val useGpu = gpuOffload && !gpuBlocked
+        if (gpuBlocked) {
+            Log.w("ZorzaEngine", "GPU offload blocked for this device: " + LlamaEngine.gpuDeviceNames())
+            DiagLog.add("GPU offload blocked for device: " + LlamaEngine.gpuDeviceNames())
+        }
         if (path.isNullOrBlank()) {
             if (current is ModelStatus.None && !engine.isLoaded) return
             loadJob?.cancel()
@@ -60,19 +68,20 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         // Recomposition/rotation must not reload a model that is already loaded;
         // context-size or GPU-offload changes require a reload.
         if (!force && current is ModelStatus.Ready && current.path == path && engine.isLoaded &&
-            loadedContextSize == contextSize && loadedGpuOffload == gpuOffload
+            loadedContextSize == contextSize && loadedGpuOffload == useGpu
         ) {
             return
         }
         if (!force && current is ModelStatus.Loading && current.path == path &&
-            loadedContextSize == contextSize && loadedGpuOffload == gpuOffload &&
+            loadedContextSize == contextSize && loadedGpuOffload == useGpu &&
             loadJob?.isActive == true
         ) {
             return
         }
         loadJob?.cancel()
         loadedContextSize = contextSize
-        loadedGpuOffload = gpuOffload
+        loadedGpuOffload = useGpu
+        DiagLog.add("load start: ctx=$contextSize, gpuRequested=$gpuOffload, gpuUsed=$useGpu, threads=${LlamaEngine.defaultThreads()}")
         _status.value = ModelStatus.Loading(path)
         loadJob = scope.launch(Dispatchers.IO) {
             val threads = LlamaEngine.defaultThreads()
@@ -88,14 +97,20 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
                 )
             }.getOrDefault(false)
 
-            var ok = if (gpuOffload) tryLoad(99) else false
+            var ok = if (useGpu) tryLoad(99) else false
             gpuActive = ok
-            if (gpuOffload && !ok) {
+            if (useGpu && !ok) {
                 Log.w("ZorzaEngine", "GPU offload failed, falling back to CPU")
+                DiagLog.add("GPU offload failed during load, retrying CPU")
                 ok = tryLoad(0)
             }
-            if (!gpuOffload) ok = tryLoad(0)
-            if (ok) Log.i("ZorzaEngine", "model loaded, gpuActive=$gpuActive")
+            if (!useGpu) ok = tryLoad(0)
+            if (ok) {
+                Log.i("ZorzaEngine", "model loaded, gpuActive=$gpuActive")
+                DiagLog.add("model loaded: gpuActive=$gpuActive")
+            } else {
+                DiagLog.add("model load FAILED")
+            }
             _status.value = if (ok) {
                 ModelStatus.Ready(path, engine.modelDesc() ?: "GGUF model")
             } else {

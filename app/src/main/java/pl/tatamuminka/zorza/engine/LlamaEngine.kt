@@ -133,6 +133,19 @@ class LlamaEngine {
 
         fun supportsGpuOffload(): Boolean = runCatching { LlamaBridge.nativeSupportsGpuOffload() }.getOrDefault(false)
 
+        /** Names/descriptions of the GPU devices visible to ggml (e.g. "Vulkan0: PowerVR ..."). */
+        fun gpuDeviceNames(): String = runCatching { LlamaBridge.nativeGpuDeviceNames() }.getOrDefault("")
+
+        /**
+         * Some mobile GPUs produce wrong results with the Vulkan backend
+         * (PowerVR in Tensor/Pixel: corrupted inference or failed pipelines),
+         * so GPU offload is blocked for them.
+         */
+        fun isGpuBlocked(): Boolean {
+            val names = gpuDeviceNames()
+            return names.contains("PowerVR", ignoreCase = true) || names.contains("Imagination", ignoreCase = true)
+        }
+
         /**
          * Picks the number of fast cores (big/medium) from cpufreq: generation is
          * fastest when it stays off the little efficiency cores.

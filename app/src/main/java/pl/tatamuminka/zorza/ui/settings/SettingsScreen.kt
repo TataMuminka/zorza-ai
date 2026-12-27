@@ -119,6 +119,7 @@ fun SettingsScreen(
     onRepeatPenalty: (Float) -> Unit,
     onSeed: (Int) -> Unit,
     onGpuOffload: (Boolean) -> Unit,
+    onShareLogs: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -212,7 +213,7 @@ fun SettingsScreen(
                 DataContent(onImportJson = onImportJson)
             }
             CollapsibleSection(title = stringResource(R.string.section_about)) {
-                AboutContent()
+                AboutContent(onShareLogs = onShareLogs)
             }
         }
     }
@@ -730,16 +731,21 @@ private fun GenerationContent(
     )
     SeedRow(seed = settings.seed, onSeed = onSeed)
     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    val gpuBlocked = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.isGpuBlocked() }.getOrDefault(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.gpu_offload_title), style = MaterialTheme.typography.titleSmall)
             Text(
-                text = stringResource(R.string.gpu_offload_sub),
+                text = stringResource(if (gpuBlocked) R.string.gpu_offload_blocked else R.string.gpu_offload_sub),
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )
         }
-        Switch(checked = settings.gpuOffload, onCheckedChange = onGpuOffload)
+        Switch(
+            checked = settings.gpuOffload && !gpuBlocked,
+            enabled = !gpuBlocked,
+            onCheckedChange = onGpuOffload,
+        )
     }
     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
     BackendDiagnostics()
@@ -783,16 +789,31 @@ private fun BackendDiagnostics() {
     val scheme = MaterialTheme.colorScheme
     val info = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.systemInfo() }.getOrDefault("") }
     val gpu = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.supportsGpuOffload() }.getOrDefault(false) }
+    val gpuNames = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.gpuDeviceNames() }.getOrDefault("") }
+    val gpuBlocked = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.isGpuBlocked() }.getOrDefault(false) }
     Text(
         text = stringResource(R.string.diagnostics_title),
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
     )
     Text(
-        text = stringResource(if (gpu) R.string.diagnostics_gpu_supported else R.string.diagnostics_gpu_unsupported),
+        text = stringResource(
+            when {
+                !gpu -> R.string.diagnostics_gpu_unsupported
+                gpuBlocked -> R.string.diagnostics_gpu_blocked
+                else -> R.string.diagnostics_gpu_supported
+            },
+        ),
         style = MaterialTheme.typography.bodySmall,
         color = scheme.onSurfaceVariant,
     )
+    if (gpuNames.isNotBlank()) {
+        Text(
+            text = gpuNames,
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+        )
+    }
     if (info.isNotBlank()) {
         Text(
             text = info,
@@ -834,7 +855,7 @@ private fun ParamSlider(
 }
 
 @Composable
-private fun AboutContent() {
+private fun AboutContent(onShareLogs: () -> Unit) {
     val context = LocalContext.current
     val version = remember { appVersion(context) }
     val scheme = MaterialTheme.colorScheme
@@ -855,6 +876,9 @@ private fun AboutContent() {
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
         )
+    }
+    OutlinedButton(onClick = onShareLogs, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.share_logs))
     }
 }
 

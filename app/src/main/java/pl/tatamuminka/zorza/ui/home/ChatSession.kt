@@ -21,6 +21,7 @@ import pl.tatamuminka.zorza.R
 import pl.tatamuminka.zorza.data.ChatExport
 import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.ConversationEntity
+import pl.tatamuminka.zorza.data.DiagLog
 import pl.tatamuminka.zorza.data.MessageEntity
 import pl.tatamuminka.zorza.data.ThinkParser
 import pl.tatamuminka.zorza.engine.ChatTurn
@@ -344,6 +345,7 @@ class ChatSession(
             if (follow) followRequests.tryEmit(Unit)
         }
 
+        DiagLog.add("generation start: promptChars=${prompt.length}, maxTokens=${settingsSnapshot.maxTokens}, gpuActive=${controller.gpuActive}")
         try {
             controller.engine.generate(
                 prompt,
@@ -378,6 +380,7 @@ class ChatSession(
             }
             assistant.truncated = controller.engine.finishReason() == 1
             assistant.phase = AssistantPhase.Done
+            DiagLog.add("generation done: finishReason=${controller.engine.finishReason()}, answerChars=${assistant.text.length}, thinkChars=${assistant.thinkText.length}")
             contextUse = refreshContextUsage()
             if (!wasTemporary && convId != null) {
                 withContext(NonCancellable) { persistAssistant(convId, rowId, assistant) }
@@ -390,6 +393,7 @@ class ChatSession(
             throw cancelled
         } catch (error: Throwable) {
             assistant.phase = AssistantPhase.Done
+            DiagLog.add("generation error: ${error.javaClass.simpleName}: ${error.message}")
             if (controller.gpuActive) {
                 controller.fallbackToCpu(scope)
                 assistant.error = appContext.getString(R.string.gpu_fallback_error)

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "llama.h"
+#include "ggml-backend.h"
 
 #define TAG "ZorzaLlama"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -502,4 +503,24 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeNextToken(JNIEnv * env, jobje
         }
         return nullptr;
     }
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeGpuDeviceNames(JNIEnv * env, jobject /*thiz*/) {
+    ensure_backend();
+    std::string result;
+    const size_t count = ggml_backend_dev_count();
+    for (size_t i = 0; i < count; i++) {
+        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        if (dev == nullptr) continue;
+        const auto type = ggml_backend_dev_type(dev);
+        if (type != GGML_BACKEND_DEVICE_TYPE_GPU && type != GGML_BACKEND_DEVICE_TYPE_IGPU) continue;
+        const char * name = ggml_backend_dev_name(dev);
+        const char * desc = ggml_backend_dev_description(dev);
+        if (!result.empty()) result += "; ";
+        result += name != nullptr ? name : "gpu";
+        result += ": ";
+        result += desc != nullptr ? desc : "";
+    }
+    return env->NewStringUTF(result.c_str());
 }

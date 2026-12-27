@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.15 — 2026-12-26
+
+- GPU offload (Vulkan) zablokowany automatycznie na GPU PowerVR/Imagination (Pixel/Tensor): sterownik zwraca błędne wyniki i powoduje lagi — przełącznik jest wyszarzony z wyjaśnieniem, silnik zawsze używa CPU.
+- „Udostępnij logi diagnostyczne” w Ustawieniach → O aplikacji: zbiera wersję, urządzenie, nazwę GPU, opis backendu, ustawienia i ostatnie zdarzenia silnika (DiagLog) i otwiera systemowe udostępnianie.
+- Wersja 1.15, versionCode 25.
+
 ## 1.14 — 2026-12-26
 
 - Naprawa awarii na GPU PowerVR (Pixel 10 Pro): shadery Vulkan budowane teraz w trybie bazowym (bez coopmat/bf16/fp8/integer-dot) — sterownik odrzucał pipeline'y z tymi rozszerzeniami.
