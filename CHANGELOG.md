@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.18 — 2026-12-26
+
+- Kwantyzowany KV cache (Q8_0) domyślnie włączony — około połowy pamięci KV, więc większy kontekst (np. 5120) mieści się w limicie RAM.
+- Wybór liczby wątków w Ustawieniach → Generowanie (Auto lub 1–8); Auto bierze tylko rdzenie prime/big (max 4) zamiast 6 — szybsze przetwarzanie promptu.
+- Log czasu przetwarzania promptu (tokeny, sekundy, tok/s).
+- Wersja 1.18, versionCode 28.
+
 ## 1.17 — 2026-12-26
 
 - Tryb CPU-only nie dotyka już GPU w ogóle: model jest ograniczany do urządzenia CPU, a `op_offload`/`offload_kqv` są wyłączone przy 0 warstwach GPU. Wcześniej ggml mógł offloadować operacje hosta na Vulkan (PowerVR), co zawieszało generowanie na Pixelu.

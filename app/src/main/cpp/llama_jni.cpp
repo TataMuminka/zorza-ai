@@ -159,7 +159,7 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeVersion(JNIEnv * env, jobject
 
 static jlong zorza_load_model_impl(
         JNIEnv * env, jobject /*thiz*/, jstring jpath,
-        jint n_ctx, jint n_threads, jint n_threads_batch, jint n_gpu_layers) {
+        jint n_ctx, jint n_threads, jint n_threads_batch, jint n_gpu_layers, jboolean quantized_kv) {
     ensure_backend();
     const std::string path = jstring_to_string(env, jpath);
 
@@ -197,6 +197,11 @@ static jlong zorza_load_model_impl(
     cparams.n_threads_batch = n_threads_batch;
     cparams.offload_kqv = n_gpu_layers != 0;
     cparams.op_offload = n_gpu_layers != 0;
+    if (quantized_kv == JNI_TRUE) {
+        cparams.type_k = GGML_TYPE_Q8_0;
+        cparams.type_v = GGML_TYPE_Q8_0;
+    }
+    LOGI("context: quantized_kv=%d", quantized_kv == JNI_TRUE ? 1 : 0);
     cparams.abort_callback = session_abort_callback;
     cparams.abort_callback_data = session;
 
@@ -349,10 +354,17 @@ static jboolean zorza_start_generation_impl(
         LOGI("generation start: prompt_tokens=%d, reuse=0, max_tokens=%d, n_ctx=%d",
              n, max_tokens, s->n_ctx);
     }
-    if (!decode_tokens(s, tokens.data() + reuse, n - reuse, pos, /*want_logits*/ true)) {
+    const int64_t prompt_started_us = llama_time_us();
+    const int decode_count = n - reuse;
+    if (!decode_tokens(s, tokens.data() + reuse, decode_count, pos, /*want_logits*/ true)) {
         LOGE("prompt decode failed (tokens=%d, reused=%d, n_ctx=%d)", n, reuse, s->n_ctx);
         s->cached_tokens.clear();
         return JNI_FALSE;
+    }
+    if (decode_count > 0) {
+        const int64_t prompt_us = llama_time_us() - prompt_started_us;
+        LOGI("prompt decoded: %d tokens in %.2f s (%.1f tok/s), reused=%d",
+             decode_count, prompt_us / 1e6, decode_count / (prompt_us / 1e6), reuse);
     }
     s->cached_tokens.assign(tokens.begin(), tokens.end());
     s->n_past = pos;
@@ -463,9 +475,9 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeSupportsGpuOffload(JNIEnv * /
 extern "C" JNIEXPORT jlong JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeLoadModel(
         JNIEnv * env, jobject thiz, jstring jpath,
-        jint n_ctx, jint n_threads, jint n_threads_batch, jint n_gpu_layers) {
+        jint n_ctx, jint n_threads, jint n_threads_batch, jint n_gpu_layers, jboolean quantized_kv) {
     try {
-        return zorza_load_model_impl(env, thiz, jpath, n_ctx, n_threads, n_threads_batch, n_gpu_layers);
+        return zorza_load_model_impl(env, thiz, jpath, n_ctx, n_threads, n_threads_batch, n_gpu_layers, quantized_kv);
     } catch (const std::exception & e) {
         LOGE("load model exception: %s", e.what());
         return 0;

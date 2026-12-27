@@ -158,4 +158,8 @@
     <string name="gpu_offload_blocked">Not available on this GPU (PowerVR) — the driver does not compute Vulkan kernels correctly</string>
     <string name="diagnostics_gpu_blocked">GPU offload (Vulkan): blocked on this GPU (PowerVR)</string>
     <string name="share_logs">Share diagnostic logs</string>
+    <string name="param_threads">Threads</string>
+    <string name="threads_auto">Auto</string>
+    <string name="kv_quantized_title">Quantized KV cache (Q8_0)</string>
+    <string name="kv_quantized_sub">About half the KV memory — bigger context for the same RAM</string>
 </resources>

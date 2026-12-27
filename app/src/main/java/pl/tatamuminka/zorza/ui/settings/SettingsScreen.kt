@@ -120,6 +120,8 @@ fun SettingsScreen(
     onSeed: (Int) -> Unit,
     onGpuOffload: (Boolean) -> Unit,
     onShareLogs: () -> Unit,
+    onThreads: (Int) -> Unit,
+    onKvQuantized: (Boolean) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -200,6 +202,8 @@ fun SettingsScreen(
                     onRepeatPenalty = onRepeatPenalty,
                     onSeed = onSeed,
                     onGpuOffload = onGpuOffload,
+                    onThreads = onThreads,
+                    onKvQuantized = onKvQuantized,
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_language)) {
@@ -619,6 +623,8 @@ private fun GenerationContent(
     onRepeatPenalty: (Float) -> Unit,
     onSeed: (Int) -> Unit,
     onGpuOffload: (Boolean) -> Unit,
+    onThreads: (Int) -> Unit,
+    onKvQuantized: (Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var localContext by remember(settings.contextSize) { mutableStateOf(settings.contextSize.toFloat()) }
@@ -730,6 +736,30 @@ private fun GenerationContent(
         onChange = onRepeatPenalty,
     )
     SeedRow(seed = settings.seed, onSeed = onSeed)
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    val autoThreads = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.defaultThreads() }.getOrDefault(4) }
+    val autoThreadsLabel = stringResource(R.string.threads_auto) + " ($autoThreads)"
+    ParamSlider(
+        label = stringResource(R.string.param_threads),
+        value = settings.threads.toFloat(),
+        range = 0f..8f,
+        display = { value ->
+            val v = value.roundToInt()
+            if (v == 0) autoThreadsLabel else v.toString()
+        },
+        onChange = { onThreads(it.roundToInt()) },
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.kv_quantized_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(R.string.kv_quantized_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = settings.quantizedKv, onCheckedChange = onKvQuantized)
+    }
     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
     val gpuBlocked = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.isGpuBlocked() }.getOrDefault(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {

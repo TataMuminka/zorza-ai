@@ -155,4 +155,8 @@
     <string name="gpu_offload_blocked">Niedostępne na tym GPU (PowerVR) — sterownik błędnie liczy jądra Vulkan</string>
     <string name="diagnostics_gpu_blocked">Offload GPU (Vulkan): zablokowany na tym GPU (PowerVR)</string>
     <string name="share_logs">Udostępnij logi diagnostyczne</string>
+    <string name="param_threads">Wątki</string>
+    <string name="threads_auto">Auto</string>
+    <string name="kv_quantized_title">Kwantyzowany KV cache (Q8_0)</string>
+    <string name="kv_quantized_sub">Około połowy pamięci KV — większy kontekst przy tym samym RAM</string>
 </resources>

@@ -49,6 +49,8 @@ class SettingsRepository(context: Context) {
                 repeatPenalty = (prefs[Keys.REPEAT_PENALTY] ?: 1.1f).coerceIn(1f, 1.5f),
                 seed = prefs[Keys.SEED] ?: -1,
                 gpuOffload = prefs[Keys.GPU_OFFLOAD] ?: false,
+                threads = (prefs[Keys.THREADS] ?: 0).coerceIn(0, 8),
+                quantizedKv = prefs[Keys.KV_QUANTIZED] ?: true,
             )
         }
 
@@ -84,6 +86,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setGpuOffload(value: Boolean) = store.edit { it[Keys.GPU_OFFLOAD] = value }
 
+    suspend fun setThreads(value: Int) = store.edit { it[Keys.THREADS] = value.coerceIn(0, 8) }
+
+    suspend fun setKvQuantized(value: Boolean) = store.edit { it[Keys.KV_QUANTIZED] = value }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -106,5 +112,7 @@ class SettingsRepository(context: Context) {
         val REPEAT_PENALTY = floatPreferencesKey("repeat_penalty")
         val SEED = intPreferencesKey("seed")
         val GPU_OFFLOAD = booleanPreferencesKey("gpu_offload")
+        val THREADS = intPreferencesKey("threads")
+        val KV_QUANTIZED = booleanPreferencesKey("kv_quantized")
     }
 }

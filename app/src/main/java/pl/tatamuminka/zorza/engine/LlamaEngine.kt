@@ -13,6 +13,8 @@ data class EngineConfig(
     val threadsBatch: Int = 4,
     /** 0 = CPU only; 99 = offload all layers to GPU (Vulkan). */
     val gpuLayers: Int = 0,
+    /** Q8_0 KV cache: roughly halves the KV memory, allowing bigger contexts. */
+    val quantizedKv: Boolean = true,
 )
 
 data class GenerationParams(
@@ -45,6 +47,7 @@ class LlamaEngine {
             config.threads,
             config.threadsBatch,
             config.gpuLayers,
+            config.quantizedKv,
         )
         handle = loaded
         return loaded != 0L
@@ -160,8 +163,10 @@ class LlamaEngine {
             }
             if (freqs.isEmpty()) return (cores / 2).coerceIn(2, 6)
             val max = freqs.max()
-            val fast = freqs.count { it >= max * 0.75 }
-            return fast.coerceIn(2, 8)
+            // Only the prime/big cores: medium cores add contention and slow
+            // down prompt processing on big.LITTLE SoCs.
+            val fast = freqs.count { it >= max * 0.85 }
+            return fast.coerceIn(2, 4)
         }
     }
 }

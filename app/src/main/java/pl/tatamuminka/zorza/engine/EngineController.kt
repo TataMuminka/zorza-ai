@@ -26,6 +26,8 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
     private var loadJob: Job? = null
     private var loadedContextSize: Int = 0
     private var loadedGpuOffload: Boolean = false
+    private var loadedThreads: Int = 0
+    private var loadedKvQuantized: Boolean = true
 
     /** True when the current model is running with GPU offload. */
     var gpuActive: Boolean = false
@@ -45,10 +47,10 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         loadedGpuOffload = false
         Log.w("ZorzaEngine", "falling back to CPU after GPU failure")
         DiagLog.add("GPU generation failed - falling back to CPU")
-        load(scope, path, loadedContextSize, gpuOffload = false, force = true)
+        load(scope, path, loadedContextSize, gpuOffload = false, threadsSetting = loadedThreads, kvQuantized = loadedKvQuantized, force = true)
     }
 
-    fun load(scope: CoroutineScope, path: String?, contextSize: Int = 2048, gpuOffload: Boolean = false, force: Boolean = false) {
+    fun load(scope: CoroutineScope, path: String?, contextSize: Int = 2048, gpuOffload: Boolean = false, threadsSetting: Int = 0, kvQuantized: Boolean = true, force: Boolean = false) {
         val current = _status.value
         val gpuBlocked = gpuOffload && LlamaEngine.isGpuBlocked()
         val useGpu = gpuOffload && !gpuBlocked
@@ -68,12 +70,14 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         // Recomposition/rotation must not reload a model that is already loaded;
         // context-size or GPU-offload changes require a reload.
         if (!force && current is ModelStatus.Ready && current.path == path && engine.isLoaded &&
-            loadedContextSize == contextSize && loadedGpuOffload == useGpu
+            loadedContextSize == contextSize && loadedGpuOffload == useGpu &&
+            loadedThreads == threadsSetting && loadedKvQuantized == kvQuantized
         ) {
             return
         }
         if (!force && current is ModelStatus.Loading && current.path == path &&
             loadedContextSize == contextSize && loadedGpuOffload == useGpu &&
+            loadedThreads == threadsSetting && loadedKvQuantized == kvQuantized &&
             loadJob?.isActive == true
         ) {
             return
@@ -81,10 +85,13 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         loadJob?.cancel()
         loadedContextSize = contextSize
         loadedGpuOffload = useGpu
+        loadedThreads = threadsSetting
+        loadedKvQuantized = kvQuantized
         DiagLog.add("load start: ctx=$contextSize, gpuRequested=$gpuOffload, gpuUsed=$useGpu, threads=${LlamaEngine.defaultThreads()}")
         _status.value = ModelStatus.Loading(path)
         loadJob = scope.launch(Dispatchers.IO) {
-            val threads = LlamaEngine.defaultThreads()
+            val threads = if (threadsSetting > 0) threadsSetting else LlamaEngine.defaultThreads()
+            DiagLog.add("load: threads=$threads, kvQuantized=$kvQuantized")
             fun tryLoad(layers: Int): Boolean = runCatching {
                 engine.load(
                     path,
@@ -93,6 +100,7 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
                         threads = threads,
                         threadsBatch = threads,
                         gpuLayers = layers,
+                        quantizedKv = kvQuantized,
                     ),
                 )
             }.getOrDefault(false)

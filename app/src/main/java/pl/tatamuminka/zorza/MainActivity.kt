@@ -84,10 +84,17 @@ class MainActivity : ComponentActivity() {
             val screen = Screen.valueOf(screenName)
 
             val activeModelPath = session.conversationModelPath ?: settings.modelPath
-            LaunchedEffect(activeModelPath, settings.contextSize, settings.gpuOffload) {
+            LaunchedEffect(activeModelPath, settings.contextSize, settings.gpuOffload, settings.threads, settings.quantizedKv) {
                 // GPU capability probing touches native backends; keep it off the main thread.
                 withContext(Dispatchers.IO) {
-                    controller.load(scope, activeModelPath, settings.contextSize, settings.gpuOffload)
+                    controller.load(
+                        scope = scope,
+                        path = activeModelPath,
+                        contextSize = settings.contextSize,
+                        gpuOffload = settings.gpuOffload,
+                        threadsSetting = settings.threads,
+                        kvQuantized = settings.quantizedKv,
+                    )
                 }
             }
 
@@ -144,6 +151,8 @@ class MainActivity : ComponentActivity() {
                                 onSeed = { value -> scope.launch { repository.setSeed(value) } },
                                 onGpuOffload = { value -> scope.launch { repository.setGpuOffload(value) } },
                                 onShareLogs = { shareDiagnostics(applicationContext, settings) },
+                                onThreads = { value -> scope.launch { repository.setThreads(value) } },
+                                onKvQuantized = { value -> scope.launch { repository.setKvQuantized(value) } },
                             )
 
                             Screen.MODELS -> ModelManagerScreen(
