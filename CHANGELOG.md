@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.22 — 2026-12-27
+
+Naprawy z audytu (4 audytorów + adwersarz; 25 potwierdzonych ustaleń):
+
+- Silnik/JNI: sesja w rejestrze `shared_ptr` (koniec use-after-free przy zmianie modelu w trakcie generowania), pola sesji atomowe, serializacja generacji mutexem; hook `onBeforeReload` zatrzymuje i czeka na generowanie przed przeładowaniem modelu.
+- Koniec z SIGILL na ARMv8.0/8.1: ładowanie modelu sprawdza HWCAP (dotprod/fp16) i pokazuje komunikat zamiast się wywalać.
+- `max_tokens` ograniczany do okna kontekstu (prompt nie jest już ucinany do 16 tokenów); błąd dekodowania pokazywany jako błąd (z fallbackiem CPU), a nie jako koniec odpowiedzi; wyjątki C++ mają osobny finishReason 3.
+- Poprawione UTF-8 na granicy JNI (koniec z modified UTF-8), walidacja kontynuacji bajtów i końcówka znaku nie jest gubiona.
+- Usunięte podwójne `llama_sampler_accept` (okno kary 64 zamiast 32).
+- Pobieranie modeli: fail-closed SHA-256 (+wymagana poprawna suma i rozmiar), blokada współbieżnych pobrań tej samej nazwy bazowej, naprawione wyścigi `jobs`.
+- Import/eksport JSON: limit rozmiaru, IO poza wątkiem głównym, thinkText zachowane, walidacja formatVersion i limitów, wycofanie częściowego importu.
+- Kompresja historii: próg liczony tylko z wiadomości spoza streszczenia (nie co turę), minimalnie 4 wiadomości.
+- UI: normalizacja nazwy pliku przy imporcie modelu (path traversal), linki tylko http/https/mailto, wyścigi jobów w czacie (streaming ustawiany przed startem, identyfikacja joba), wyścig ładowania rozmowy, BackHandler w ekranie modeli, liniowy parser Markdown.
+- Prywatność/prawo: allowBackup=false, licencje i notyfikacje w APK (Ustawienia → O aplikacji → Licencje), poprawne nazwy/opisy wariantów offline/full.
+- Budowa: obsługa podpisu release z `keystore.properties` (bez niego eksport używa debug z ostrzeżeniem), ostrzeżenie o wyłączonym Vulkanie, wybór wariantu w eksporcie.
+- Wersja 1.22, versionCode 32.
+
 ## 1.21 — 2026-12-26
 
 - Automatyczna kompresja historii (domyślnie włączona): gdy starsze wiadomości zajmują dużo kontekstu, model lokalnie streszcza najstarszą część rozmowy; streszczenie jest dopisywane do promptu systemowego, a streszczone wiadomości przestają być wysyłane do modelu. Ostatnie 4 wiadomości zostają bez zmian, UI nadal pokazuje pełną historię.

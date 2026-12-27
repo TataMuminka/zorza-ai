@@ -24,12 +24,21 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
     val status: StateFlow<ModelStatus> = _status.asStateFlow()
 
     private var loadJob: Job? = null
+    private var loadSeq: Long = 0L
     private var loadedContextSize: Int = 0
     private var loadedGpuOffload: Boolean = false
     private var loadedThreads: Int = 0
     private var loadedKvQuantized: Boolean = true
 
+    /**
+     * Called (and awaited) before the native session is unloaded or replaced.
+     * The chat session registers its cleanup here, so an in-flight generation
+     * is stopped and joined before the native model/context are freed.
+     */
+    var onBeforeReload: (suspend () -> Unit)? = null
+
     /** True when the current model is running with GPU offload. */
+    @Volatile
     var gpuActive: Boolean = false
         private set
 
@@ -60,11 +69,25 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         }
         if (path.isNullOrBlank()) {
             if (current is ModelStatus.None && !engine.isLoaded) return
+            val seq = ++loadSeq
+            loadJob?.cancel()
+            loadedContextSize = 0
+            gpuActive = false
+            _status.value = ModelStatus.None
+            loadJob = scope.launch(Dispatchers.IO) {
+                runCatching { onBeforeReload?.invoke() }
+                if (seq != loadSeq) return@launch
+                engine.unload()
+            }
+            return
+        }
+        if (!LlamaEngine.cpuSupported()) {
             loadJob?.cancel()
             engine.unload()
             loadedContextSize = 0
             gpuActive = false
-            _status.value = ModelStatus.None
+            DiagLog.add("model load FAILED: CPU lacks ARMv8.2 dotprod/fp16")
+            _status.value = ModelStatus.Error(path, CPU_UNSUPPORTED_MESSAGE)
             return
         }
         // Recomposition/rotation must not reload a model that is already loaded;
@@ -83,6 +106,7 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
             return
         }
         loadJob?.cancel()
+        val seq = ++loadSeq
         loadedContextSize = contextSize
         loadedGpuOffload = useGpu
         loadedThreads = threadsSetting
@@ -92,6 +116,9 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         loadJob = scope.launch(Dispatchers.IO) {
             val threads = if (threadsSetting > 0) threadsSetting else LlamaEngine.defaultThreads()
             DiagLog.add("load: threads=$threads, kvQuantized=$kvQuantized")
+            // Stop and join any running generation before the native session is replaced.
+            runCatching { onBeforeReload?.invoke() }
+            if (seq != loadSeq) return@launch
             fun tryLoad(layers: Int): Boolean = runCatching {
                 engine.load(
                     path,
@@ -106,13 +133,17 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
             }.getOrDefault(false)
 
             var ok = if (useGpu) tryLoad(99) else false
-            gpuActive = ok
+            if (seq != loadSeq) return@launch
+            val gpuOk = ok
             if (useGpu && !ok) {
                 Log.w("ZorzaEngine", "GPU offload failed, falling back to CPU")
                 DiagLog.add("GPU offload failed during load, retrying CPU")
                 ok = tryLoad(0)
+                if (seq != loadSeq) return@launch
             }
             if (!useGpu) ok = tryLoad(0)
+            if (seq != loadSeq) return@launch
+            gpuActive = if (useGpu) gpuOk else false
             if (ok) {
                 Log.i("ZorzaEngine", "model loaded, gpuActive=$gpuActive")
                 DiagLog.add("model loaded: gpuActive=$gpuActive")
@@ -125,6 +156,11 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
                 ModelStatus.Error(path, "Nie udało się załadować modelu")
             }
         }
+    }
+
+    private companion object {
+        const val CPU_UNSUPPORTED_MESSAGE =
+            "Ten procesor nie obsługuje instrukcji ARMv8.2 (dotprod/fp16) wymaganych przez tę wersję aplikacji"
     }
 }
 

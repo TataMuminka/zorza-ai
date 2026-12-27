@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -17,6 +19,21 @@ val spirvHeadersDir = providers.gradleProperty("zorza.spirvHeadersDir")
 val vulkanHeadersDir = providers.gradleProperty("zorza.vulkanHeadersDir")
     .getOrElse("${System.getProperty("user.home")}/opt/vulkan-deps/Vulkan-Headers-vulkan-sdk-1.4.370.0/include")
 val vulkanEnabled = File(vulkanGlslc).exists() && File(spirvHeadersDir).exists() && File(vulkanHeadersDir + "/vulkan/vulkan.hpp").exists()
+if (!vulkanEnabled) {
+    logger.warn("Zorza: Vulkan backend DISABLED (missing glslc/SPIRV/Vulkan headers under ~/opt/vulkan-deps) - building CPU-only libzorza_llama.so")
+}
+
+// Release signing comes from an untracked keystore.properties in the repo root
+// (storeFile, storePassword, keyAlias, keyPassword). Without it the export
+// tasks fall back to debug-signed APKs and say so explicitly.
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val releaseSigningAvailable = keystorePropertiesFile.exists()
+val keystoreProperties = Properties().apply {
+    if (releaseSigningAvailable) keystorePropertiesFile.inputStream().use { load(it) }
+}
+if (!releaseSigningAvailable) {
+    logger.warn("Zorza: keystore.properties not found - export tasks will produce debug-signed APKs")
+}
 
 android {
     namespace = "pl.tatamuminka.zorza"
@@ -70,6 +87,17 @@ android {
         }
     }
 
+    signingConfigs {
+        if (releaseSigningAvailable) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -77,6 +105,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (releaseSigningAvailable) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -102,11 +133,15 @@ val apkDownloadsDir = providers.gradleProperty("zorza.downloadsDir")
 
 val apkDir = rootProject.layout.projectDirectory.dir("APK")
 
+val distBuildType = if (releaseSigningAvailable) "release" else "debug"
+val distAssembleTask = if (releaseSigningAvailable) "assemble%sRelease" else "assemble%sDebug"
+fun distApk(flavor: String) = layout.buildDirectory.file("outputs/apk/$flavor/$distBuildType/app-$flavor-$distBuildType.apk")
+
 val exportFullApk = tasks.register<Copy>("exportFullApk") {
     group = "distribution"
     description = "Exports the full universal APK as APK/ZorzaAI-<version>-universal.apk"
-    dependsOn("assembleFullDebug")
-    from(layout.buildDirectory.file("outputs/apk/full/debug/app-full-debug.apk"))
+    dependsOn(distAssembleTask.format("Full"))
+    from(distApk("full"))
     into(apkDir)
     rename { "ZorzaAI-$appVersionName-universal.apk" }
 }
@@ -114,8 +149,8 @@ val exportFullApk = tasks.register<Copy>("exportFullApk") {
 val exportOfflineApk = tasks.register<Copy>("exportOfflineApk") {
     group = "distribution"
     description = "Exports the offline universal APK as APK/ZorzaAI-<version>-offline-universal.apk"
-    dependsOn("assembleOfflineDebug")
-    from(layout.buildDirectory.file("outputs/apk/offline/debug/app-offline-debug.apk"))
+    dependsOn(distAssembleTask.format("Offline"))
+    from(distApk("offline"))
     into(apkDir)
     rename { "ZorzaAI-$appVersionName-offline-universal.apk" }
 }
@@ -123,8 +158,8 @@ val exportOfflineApk = tasks.register<Copy>("exportOfflineApk") {
 val publishFullApk = tasks.register<Copy>("publishFullApk") {
     group = "distribution"
     description = "Copies ZorzaAI-<version>-universal.apk to $apkDownloadsDir"
-    dependsOn("assembleFullDebug")
-    from(layout.buildDirectory.file("outputs/apk/full/debug/app-full-debug.apk"))
+    dependsOn(distAssembleTask.format("Full"))
+    from(distApk("full"))
     into(apkDownloadsDir)
     rename { "ZorzaAI-$appVersionName-universal.apk" }
 }
@@ -132,8 +167,8 @@ val publishFullApk = tasks.register<Copy>("publishFullApk") {
 val publishOfflineApk = tasks.register<Copy>("publishOfflineApk") {
     group = "distribution"
     description = "Copies ZorzaAI-<version>-offline-universal.apk to $apkDownloadsDir"
-    dependsOn("assembleOfflineDebug")
-    from(layout.buildDirectory.file("outputs/apk/offline/debug/app-offline-debug.apk"))
+    dependsOn(distAssembleTask.format("Offline"))
+    from(distApk("offline"))
     into(apkDownloadsDir)
     rename { "ZorzaAI-$appVersionName-offline-universal.apk" }
 }

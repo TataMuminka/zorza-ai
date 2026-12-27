@@ -143,6 +143,30 @@ object Markdown {
         val out = ArrayList<MdInline>()
         val buffer = StringBuilder()
         var i = 0
+        val n = text.length
+
+        // Precomputed next-occurrence tables: link scanning stays linear even
+        // for pathological input like "[[[[[..." streamed token by token.
+        val nextBracketClose = IntArray(n + 1) { -1 }
+        val nextParenClose = IntArray(n + 1) { -1 }
+        var nb = -1
+        var np = -1
+        for (k in n - 1 downTo 0) {
+            if (text[k] == ']') nb = k
+            if (text[k] == ')') np = k
+            nextBracketClose[k] = nb
+            nextParenClose[k] = np
+        }
+
+        // Once a closing marker does not exist after some position it never
+        // exists later either, so repeated scans can short-circuit.
+        var noTicks1 = false
+        var noTicks2 = false
+        var noDoubleStar = false
+        var noDoubleUnderscore = false
+        var noStrike = false
+        var noStar = false
+        var noUnderscore = false
 
         fun flush() {
             if (buffer.isNotEmpty()) {
@@ -151,13 +175,23 @@ object Markdown {
             }
         }
 
-        while (i < text.length) {
+        while (i < n) {
             val c = text[i]
             when {
                 c == '`' -> {
                     val ticks = if (text.startsWith("``", i)) 2 else 1
                     val marker = "`".repeat(ticks)
-                    val end = text.indexOf(marker, i + ticks)
+                    val end = when {
+                        ticks == 1 && noTicks1 -> -1
+                        ticks == 2 && noTicks2 -> -1
+                        else -> {
+                            val found = text.indexOf(marker, i + ticks)
+                            if (found < 0) {
+                                if (ticks == 1) noTicks1 = true else noTicks2 = true
+                            }
+                            found
+                        }
+                    }
                     if (end > i + ticks - 1 && end >= 0) {
                         flush()
                         out += MdInline.Code(text.substring(i + ticks, end))
@@ -170,7 +204,10 @@ object Markdown {
 
                 text.startsWith("**", i) || text.startsWith("__", i) -> {
                     val marker = text.substring(i, i + 2)
-                    val end = text.indexOf(marker, i + 2)
+                    val skipped = if (marker == "**") noDoubleStar else noDoubleUnderscore
+                    val end = if (skipped) -1 else text.indexOf(marker, i + 2).also {
+                        if (it < 0) { if (marker == "**") noDoubleStar = true else noDoubleUnderscore = true }
+                    }
                     if (end > i + 1) {
                         flush()
                         out += MdInline.Bold(parseInline(text.substring(i + 2, end)))
@@ -182,7 +219,9 @@ object Markdown {
                 }
 
                 text.startsWith("~~", i) -> {
-                    val end = text.indexOf("~~", i + 2)
+                    val end = if (noStrike) -1 else text.indexOf("~~", i + 2).also {
+                        if (it < 0) noStrike = true
+                    }
                     if (end > i + 1) {
                         flush()
                         out += MdInline.Strike(parseInline(text.substring(i + 2, end)))
@@ -200,7 +239,10 @@ object Markdown {
                         i++
                         continue
                     }
-                    val end = findClosing(text, i + 1, c)
+                    val skipped = if (c == '*') noStar else noUnderscore
+                    val end = if (skipped) -1 else findClosing(text, i + 1, c).also {
+                        if (it < 0) { if (c == '*') noStar = true else noUnderscore = true }
+                    }
                     if (end > i) {
                         flush()
                         out += MdInline.Italic(parseInline(text.substring(i + 1, end)))
@@ -212,9 +254,9 @@ object Markdown {
                 }
 
                 c == '[' -> {
-                    val close = text.indexOf(']', i + 1)
-                    if (close > i && close + 1 < text.length && text[close + 1] == '(') {
-                        val urlEnd = text.indexOf(')', close + 2)
+                    val close = if (i + 1 <= n) nextBracketClose[i + 1] else -1
+                    if (close > i && close + 1 < n && text[close + 1] == '(') {
+                        val urlEnd = if (close + 2 <= n) nextParenClose[close + 2] else -1
                         if (urlEnd > close) {
                             flush()
                             val label = text.substring(i + 1, close)

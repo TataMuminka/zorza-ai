@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_local">Local AI model client. No account, no telemetry; network access is used only to download models from Hugging Face.</string>
+</resources>

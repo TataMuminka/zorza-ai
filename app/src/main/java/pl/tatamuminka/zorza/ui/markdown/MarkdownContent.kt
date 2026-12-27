@@ -113,13 +113,22 @@ private fun AnnotatedString.Builder.appendInlines(
                 append(inline.text)
             }
             is MdInline.Link -> {
-                val annotation = LinkAnnotation.Url(
-                    url = inline.url,
-                    styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)),
-                    linkInteractionListener = { uriHandler.openUri(inline.url) },
-                )
-                withLink(annotation) {
+                // Only well-known web/mail schemes are clickable; anything else
+                // from model output would crash Android's Uri handler.
+                val url = inline.url.trim()
+                val scheme = url.substringBefore(':', missingDelimiterValue = "").lowercase()
+                val allowed = scheme == "http" || scheme == "https" || scheme == "mailto"
+                if (!allowed) {
                     appendInlines(inline.children, linkColor, codeBackground, uriHandler)
+                } else {
+                    val annotation = LinkAnnotation.Url(
+                        url = url,
+                        styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)),
+                        linkInteractionListener = { runCatching { uriHandler.openUri(url) } },
+                    )
+                    withLink(annotation) {
+                        appendInlines(inline.children, linkColor, codeBackground, uriHandler)
+                    }
                 }
             }
         }

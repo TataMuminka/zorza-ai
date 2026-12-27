@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -83,6 +84,11 @@ class MainActivity : ComponentActivity() {
             var screenName by rememberSaveable { mutableStateOf(Screen.HOME.name) }
             val screen = Screen.valueOf(screenName)
 
+            // Stop and join an in-flight generation before the native session is replaced.
+            LaunchedEffect(session, controller) {
+                controller.onBeforeReload = { session.prepareForEngineChange() }
+            }
+
             val activeModelPath = session.conversationModelPath ?: settings.modelPath
             LaunchedEffect(activeModelPath, settings.contextSize, settings.gpuOffload, settings.threads, settings.quantizedKv) {
                 // GPU capability probing touches native backends; keep it off the main thread.
@@ -142,7 +148,19 @@ class MainActivity : ComponentActivity() {
                                 onDefaultSystemPrompt = { value -> scope.launch { repository.setDefaultSystemPrompt(value) } },
                                 onOpenModelManager = { screenName = Screen.MODELS.name },
                                 onShowWelcome = { value -> scope.launch { repository.setShowWelcome(value) } },
-                                onImportJson = { json -> scope.launch { chatRepository.importJson(json) } },
+                                onImportJson = { json ->
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching { chatRepository.importJson(json) }
+                                        }
+                                        val ok = result.isSuccess && result.getOrNull() != null
+                                        Toast.makeText(
+                                            applicationContext,
+                                            if (ok) R.string.import_json_ok else R.string.import_json_failed,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
                                 onTemperature = { value -> scope.launch { repository.setTemperature(value) } },
                                 onTopP = { value -> scope.launch { repository.setTopP(value) } },
                                 onTopK = { value -> scope.launch { repository.setTopK(value) } },

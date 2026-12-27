@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_local">Klient lokalnych modeli AI. Brak konta i telemetrii; sieć służy wyłącznie do pobierania modeli z Hugging Face.</string>
+</resources>

@@ -49,4 +49,6 @@ internal object LlamaBridge {
     external fun nativeGpuDeviceNames(): String
 
     external fun nativeSupportsGpuOffload(): Boolean
+
+    external fun nativeCpuSupported(): Boolean
 }

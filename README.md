@@ -19,6 +19,7 @@ Bez konta, bez telemetrii, bez usług Google — docelowo z modelami GGUF urucha
 
 ## Wymagania
 
+- Android 8.0+ (API 26), arm64-v8a z ARMv8.2-A (dotprod + FP16) — starsze ARMv8.0/8.1 pokazują komunikat zamiast uruchamiać silnik
 - JDK 17+
 - Android SDK z platformą `android-36` lub `android-37` (ścieżka w `local.properties`: `sdk.dir=...`)
 - NDK 28.2.x i CMake 3.22.1 (do budowy natywnego silnika llama.cpp)

@@ -31,7 +31,15 @@ class ChatExportTest {
         val conversation = ConversationEntity(id = 7, title = "Test chat", systemPrompt = "Be brief")
         val messages = listOf(
             MessageEntity(id = 1, conversationId = 7, role = "user", text = "Hi"),
-            MessageEntity(id = 2, conversationId = 7, role = "assistant", text = "Hello!", thinkSecs = 1.5f, truncated = true),
+            MessageEntity(
+                id = 2,
+                conversationId = 7,
+                role = "assistant",
+                text = "Hello!",
+                thinkSecs = 1.5f,
+                truncated = true,
+                thinkText = "thinking steps",
+            ),
         )
         val json = ChatExport.encode(conversation, messages)
         val decoded = ChatExport.decode(json)!!
@@ -41,12 +49,20 @@ class ChatExportTest {
         assertEquals("assistant", decoded.messages[1].role)
         assertEquals(1.5f, decoded.messages[1].thinkSecs)
         assertTrue(decoded.messages[1].truncated)
+        assertEquals("thinking steps", decoded.messages[1].thinkText)
     }
 
     @Test
     fun decodeInvalidReturnsNull() {
         assertNull(ChatExport.decode("not json"))
         assertNull(ChatExport.decode("{}"))
+    }
+
+    @Test
+    fun decodeRejectsUnknownFormatVersionAndOversizedTitle() {
+        assertNull(ChatExport.decode("""{"formatVersion":2,"title":"x","messages":[]}"""))
+        val longTitle = "a".repeat(ChatExport.MAX_TITLE_CHARS + 1)
+        assertNull(ChatExport.decode("""{"title":"$longTitle","messages":[]}"""))
     }
 
     @Test

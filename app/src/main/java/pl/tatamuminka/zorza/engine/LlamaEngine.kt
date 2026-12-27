@@ -6,6 +6,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class EngineConfig(
     val contextSize: Int = 2048,
@@ -35,6 +37,10 @@ class LlamaEngine {
 
     @Volatile
     private var handle: Long = 0L
+
+    // Serializes generations: a new generation waits until the previous one
+    // has fully finished its native cleanup (stop flag, finally block).
+    private val genMutex = Mutex()
 
     val isLoaded: Boolean get() = handle != 0L
 
@@ -86,28 +92,35 @@ class LlamaEngine {
 
     /** Streams generated text pieces. Cancelling the collector stops generation. */
     fun generate(prompt: String, params: GenerationParams = GenerationParams()): Flow<String> = flow {
-        val h = handle
-        check(h != 0L) { "Model not loaded" }
-        val started = LlamaBridge.nativeStartGeneration(
-            h,
-            prompt,
-            params.maxTokens,
-            params.temperature,
-            params.topK,
-            params.topP,
-            params.minP,
-            params.repeatPenalty,
-            params.seed,
-        )
-        check(started) { "Generation failed to start" }
-        try {
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val piece = LlamaBridge.nativeNextToken(h) ?: break
-                if (piece.isNotEmpty()) emit(piece)
+        genMutex.withLock {
+            val h = handle
+            check(h != 0L) { "Model not loaded" }
+            val started = LlamaBridge.nativeStartGeneration(
+                h,
+                prompt,
+                params.maxTokens,
+                params.temperature,
+                params.topK,
+                params.topP,
+                params.minP,
+                params.repeatPenalty,
+                params.seed,
+            )
+            check(started) { "Generation failed to start" }
+            try {
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val piece = LlamaBridge.nativeNextToken(h) ?: break
+                    if (piece.isNotEmpty()) emit(piece)
+                }
+                // finishReason 3 = native exception (e.g. broken GPU backend);
+                // surface it as an error instead of silently ending the answer.
+                if (LlamaBridge.nativeFinishReason(h) == 3) {
+                    throw IllegalStateException("Native generation error")
+                }
+            } finally {
+                LlamaBridge.nativeStopGeneration(h)
             }
-        } finally {
-            LlamaBridge.nativeStopGeneration(h)
         }
     }.flowOn(Dispatchers.Default)
 
@@ -122,7 +135,7 @@ class LlamaEngine {
         return if (h == 0L) 0 else LlamaBridge.nativeTokensUsed(h)
     }
 
-    /** 0 = end of turn, 1 = max token limit reached, 2 = stopped or failed. */
+    /** 0 = end of turn, 1 = max token limit reached, 2 = stopped or failed, 3 = native error. */
     fun finishReason(): Int {
         val h = handle
         return if (h == 0L) 0 else LlamaBridge.nativeFinishReason(h)
@@ -135,6 +148,13 @@ class LlamaEngine {
         fun systemInfo(): String = runCatching { LlamaBridge.nativeSystemInfo() }.getOrDefault("")
 
         fun supportsGpuOffload(): Boolean = runCatching { LlamaBridge.nativeSupportsGpuOffload() }.getOrDefault(false)
+
+        /**
+         * The arm64 library is compiled for ARMv8.2-A (dotprod + fp16). Older
+         * ARMv8.0/8.1 CPUs lack those instructions and would crash with SIGILL,
+         * so loading is gated on the runtime HWCAP check.
+         */
+        fun cpuSupported(): Boolean = runCatching { LlamaBridge.nativeCpuSupported() }.getOrDefault(true)
 
         /** Names/descriptions of the GPU devices visible to ggml (e.g. "Vulkan0: PowerVR ..."). */
         fun gpuDeviceNames(): String = runCatching { LlamaBridge.nativeGpuDeviceNames() }.getOrDefault("")

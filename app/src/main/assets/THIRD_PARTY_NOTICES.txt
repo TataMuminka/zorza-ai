@@ -1,0 +1,28 @@
+Zorza AI — licencje i informacje prawne
+=======================================
+
+Zorza AI (pl.tatamuminka.zorza)
+Copyright (C) 2026 TataMuminka
+Licencja: GNU General Public License v3.0 only (GPL-3.0-only).
+Pelny tekst licencji: plik GPL-3.0.txt w tym pakiecie (LICENSE w repozytorium).
+
+Komponenty wbudowane w aplikacje:
+
+llama.cpp i ggml (third_party/llama.cpp) oraz biblioteki vendor:
+  Copyright (c) 2023-2026 The ggml authors
+  Licencja: MIT (plik third_party/llama.cpp/LICENSE w repozytorium)
+
+  - nlohmann/json — Copyright (c) 2013-2025 Niels Lohmann, MIT (SPDX-License-Identifier: MIT)
+  - cpp-httplib — Copyright (c) 2017 Christian-sch, MIT (plik vendor/cpp-httplib/LICENSE)
+  - miniaudio — Copyright (c) David Reid, MIT-0 / domena publiczna (naglowek miniaudio.h)
+  - stb_image — Sean Barrett, domena publiczna / MIT (naglowek stb_image.h)
+  - sheredom/subprocess.h — Neil Henning, domena publiczna (Unlicense, naglowek subprocess.h)
+  - hash (sha1/sha256) — domena publiczna / MIT (naglowki vendor/hash)
+
+Biblioteki Android (Apache License 2.0):
+  - Kotlin stdlib, kotlinx.coroutines, kotlinx.serialization — JetBrains / Kotlin contributors
+  - AndroidX: Compose UI, Foundation, Material3, Activity, Lifecycle, Room, DataStore, SavedState — The Android Open Source Project
+  - Okio — Square, Inc.
+  - Material Icons (Material Design Icons) — Google
+
+Licencja Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0

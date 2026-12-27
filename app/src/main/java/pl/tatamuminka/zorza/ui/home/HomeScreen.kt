@@ -2,6 +2,7 @@ package pl.tatamuminka.zorza.ui.home
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -93,8 +94,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.R
 import pl.tatamuminka.zorza.data.ChatExport
 import pl.tatamuminka.zorza.data.ChatRepository
@@ -175,8 +178,13 @@ fun HomeScreen(
         exportTargetId = null
         if (uri != null && id != null) {
             scope.launch {
-                val json = session.chatRepository.exportJson(id) ?: return@launch
-                writeTextToUri(context, uri, json)
+                val ok = withContext(Dispatchers.IO) {
+                    val json = session.chatRepository.exportJson(id) ?: return@withContext false
+                    writeTextToUri(context, uri, json)
+                }
+                if (!ok) {
+                    Toast.makeText(context, R.string.export_failed, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -1023,16 +1031,10 @@ private suspend fun LazyListState.followBottom(lastIndex: Int) {
     }
 }
 
-private fun writeTextToUri(context: Context, uri: Uri, text: String) {
+private fun writeTextToUri(context: Context, uri: Uri, text: String): Boolean =
     runCatching {
-        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-    }
-}
-
-private fun readTextFromUri(context: Context, uri: Uri): String? =
-    runCatching {
-        context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-    }.getOrNull()
+        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null
+    }.getOrDefault(false)
 
 private fun shareText(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).apply {

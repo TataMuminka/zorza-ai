@@ -1,15 +1,27 @@
 // JNI bridge to llama.cpp for Zorza AI.
 // Pull-based API: Kotlin starts a generation with a formatted prompt, then
 // pulls token pieces until null is returned.
+//
+// Audit 1.22 hardening:
+//  - sessions live in a registry of std::shared_ptr, so nativeFreeModel cannot
+//    free memory still used by an in-flight nextToken/stop call
+//  - counters/flags are atomics
+//  - UTF-8 <-> UTF-16 conversion at the JNI boundary (no modified UTF-8 mixups)
+//  - max_tokens is clamped to the context window; prompt never collapses to 16
+//  - exceptions map to finish_reason = 3 (distinguishable from EOG)
 
 #include <jni.h>
 #include <android/log.h>
+#include <sys/auxv.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "llama.h"
@@ -27,17 +39,62 @@ struct Session {
     const llama_vocab * vocab = nullptr;
     llama_sampler * sampler = nullptr;
     int n_ctx = 0;
-    int n_past = 0;
-    int generated = 0;
-    int max_tokens = 0;
-    int finish_reason = 0; // 0 = eog/unknown, 1 = max_tokens limit reached, 2 = stopped/failed
-    bool generating = false;
+    std::atomic<int> n_past{0};
+    std::atomic<int> generated{0};
+    std::atomic<int> max_tokens{0};
+    std::atomic<int> finish_reason{0}; // 0 eog, 1 max_tokens, 2 stopped/failed, 3 exception
+    std::atomic<bool> generating{false};
     std::atomic<bool> stop{false};
     std::atomic<bool> abort{false};
-    std::string pending_bytes;
-    std::vector<llama_token> cached_tokens;
+    std::string pending_bytes;          // protected by mutex
+    std::vector<llama_token> cached_tokens; // protected by mutex
     std::mutex mutex;
+
+    ~Session() {
+        if (sampler != nullptr) {
+            llama_sampler_free(sampler);
+            sampler = nullptr;
+        }
+        if (ctx != nullptr) {
+            llama_free(ctx);
+            ctx = nullptr;
+        }
+        if (model != nullptr) {
+            llama_model_free(model);
+            model = nullptr;
+        }
+    }
 };
+
+// Registry of live sessions. Handles are raw Session pointers used as keys;
+// callers hold a shared_ptr for the duration of their native call, so a
+// concurrent nativeFreeModel only drops the map entry and the memory is
+// released when the last user finishes.
+std::mutex g_registry_mutex;
+std::unordered_map<jlong, std::shared_ptr<Session>> g_sessions;
+
+std::shared_ptr<Session> session_from(jlong handle) {
+    if (handle == 0) return nullptr;
+    std::lock_guard<std::mutex> lock(g_registry_mutex);
+    auto it = g_sessions.find(handle);
+    return it == g_sessions.end() ? nullptr : it->second;
+}
+
+void register_session(Session * s) {
+    std::lock_guard<std::mutex> lock(g_registry_mutex);
+    g_sessions[reinterpret_cast<jlong>(s)] = std::shared_ptr<Session>(s);
+}
+
+std::shared_ptr<Session> unregister_session(jlong handle) {
+    std::lock_guard<std::mutex> lock(g_registry_mutex);
+    auto it = g_sessions.find(handle);
+    if (it == g_sessions.end()) return nullptr;
+    std::shared_ptr<Session> s = it->second;
+    g_sessions.erase(it);
+    return s;
+}
+
+std::atomic<bool> g_logged_sysinfo{false};
 
 bool session_abort_callback(void * data) {
     auto * s = static_cast<Session *>(data);
@@ -50,21 +107,96 @@ void ensure_backend() {
     std::call_once(g_backend_once, []() { llama_backend_init(); });
 }
 
-Session * session_from(jlong handle) {
-    return reinterpret_cast<Session *>(handle);
+// --- UTF-8 <-> UTF-16 at the JNI boundary ----------------------------------
+
+void append_utf8(std::string & out, uint32_t cp) {
+    if (cp <= 0x7F) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7FF) {
+        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else {
+        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
 }
 
+/** Java String -> standard UTF-8 (handles surrogate pairs, unlike GetStringUTFChars). */
 std::string jstring_to_string(JNIEnv * env, jstring value) {
     if (value == nullptr) return {};
-    const char * chars = env->GetStringUTFChars(value, nullptr);
+    const jsize len = env->GetStringLength(value);
+    const jchar * chars = env->GetStringChars(value, nullptr);
     if (chars == nullptr) return {};
-    std::string result(chars);
-    env->ReleaseStringUTFChars(value, chars);
-    return result;
+    std::string out;
+    out.reserve(static_cast<size_t>(len) * 2);
+    for (jsize i = 0; i < len; i++) {
+        uint32_t cp = chars[i];
+        if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < len) {
+            const uint32_t lo = chars[i + 1];
+            if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                i++;
+            }
+        }
+        append_utf8(out, cp);
+    }
+    env->ReleaseStringChars(value, chars);
+    return out;
 }
 
-// Emits only complete UTF-8 sequences; an incomplete trailing sequence stays in
-// `pending` for the next call. Returns true when something was emitted.
+/** Standard UTF-8 -> Java String (via UTF-16 jchar array; invalid bytes -> U+FFFD). */
+jstring string_to_jstring(JNIEnv * env, const std::string & s) {
+    std::vector<jchar> out;
+    out.reserve(s.size());
+    size_t i = 0;
+    const size_t n = s.size();
+    while (i < n) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        uint32_t cp = 0xFFFD;
+        size_t len = 0;
+        if (c < 0x80) { cp = c; len = 1; }
+        else if ((c >> 5) == 0x6) { len = 2; }
+        else if ((c >> 4) == 0xE) { len = 3; }
+        else if ((c >> 3) == 0x1E) { len = 4; }
+        else { i += 1; out.push_back(0xFFFD); continue; }
+
+        if (i + len > n) { i = n; out.push_back(0xFFFD); break; }
+        bool ok = true;
+        for (size_t k = 1; k < len; k++) {
+            if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) { ok = false; break; }
+        }
+        if (ok && len >= 2) {
+            if (len == 2) cp = ((static_cast<uint32_t>(s[i]) & 0x1F) << 6) | (static_cast<unsigned char>(s[i + 1]) & 0x3F);
+            else if (len == 3) cp = ((static_cast<uint32_t>(s[i]) & 0x0F) << 12) |
+                                    ((static_cast<unsigned char>(s[i + 1]) & 0x3F) << 6) |
+                                    (static_cast<unsigned char>(s[i + 2]) & 0x3F);
+            else cp = ((static_cast<uint32_t>(s[i]) & 0x07) << 18) |
+                      ((static_cast<unsigned char>(s[i + 1]) & 0x3F) << 12) |
+                      ((static_cast<unsigned char>(s[i + 2]) & 0x3F) << 6) |
+                      (static_cast<unsigned char>(s[i + 3]) & 0x3F);
+        }
+        if (!ok) { i += 1; out.push_back(0xFFFD); continue; }
+
+        if (cp <= 0xFFFF) {
+            out.push_back(static_cast<jchar>(cp));
+        } else {
+            cp -= 0x10000;
+            out.push_back(static_cast<jchar>(0xD800 + (cp >> 10)));
+            out.push_back(static_cast<jchar>(0xDC00 + (cp & 0x3FF)));
+        }
+        i += len;
+    }
+    return env->NewString(out.data(), static_cast<jsize>(out.size()));
+}
+
+// Emits only complete, valid UTF-8 sequences; an incomplete trailing sequence
+// stays in `pending` for the next call. Invalid bytes become U+FFFD.
 bool take_valid_utf8(std::string & pending, std::string & out) {
     out.clear();
     size_t i = 0;
@@ -76,8 +208,13 @@ bool take_valid_utf8(std::string & pending, std::string & out) {
         else if ((c >> 5) == 0x6) len = 2;
         else if ((c >> 4) == 0xE) len = 3;
         else if ((c >> 3) == 0x1E) len = 4;
-        else { i += 1; continue; }
+        else { out.append("\xEF\xBF\xBD"); i += 1; continue; }
         if (i + len > n) break;
+        bool ok = true;
+        for (size_t k = 1; k < len; k++) {
+            if ((static_cast<unsigned char>(pending[i + k]) & 0xC0) != 0x80) { ok = false; break; }
+        }
+        if (!ok) { out.append("\xEF\xBF\xBD"); i += 1; continue; }
         out.append(pending, i, len);
         i += len;
     }
@@ -92,7 +229,7 @@ void free_sampler(Session * s) {
     }
 }
 
-llama_sampler * build_sampler(Session * s, float temperature, int top_k, float top_p, float min_p, float repeat_penalty, uint32_t seed) {
+llama_sampler * build_sampler(const std::shared_ptr<Session> & s, float temperature, int top_k, float top_p, float min_p, float repeat_penalty, uint32_t seed) {
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
     sparams.no_perf = true;
     llama_sampler * chain = llama_sampler_chain_init(sparams);
@@ -116,7 +253,7 @@ llama_sampler * build_sampler(Session * s, float temperature, int top_k, float t
 
 // Decodes `n` tokens starting at *pos, advancing *pos. When want_logits is
 // true, logits are requested for the very last token of the sequence.
-bool decode_tokens(Session * s, const llama_token * tokens, int n, int & pos, bool want_logits) {
+bool decode_tokens(const std::shared_ptr<Session> & s, const llama_token * tokens, int n, int & pos, bool want_logits) {
     int i = 0;
     while (i < n) {
         llama_batch_ext * batch = llama_batch_ext_init(s->ctx);
@@ -154,7 +291,7 @@ bool decode_tokens(Session * s, const llama_token * tokens, int n, int & pos, bo
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeVersion(JNIEnv * env, jobject /*thiz*/) {
-    return env->NewStringUTF(llama_version());
+    return string_to_jstring(env, llama_version());
 }
 
 static jlong zorza_load_model_impl(
@@ -188,6 +325,7 @@ static jlong zorza_load_model_impl(
     }
 
     auto * session = new Session();
+    session->model = model;
 
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = static_cast<uint32_t>(n_ctx);
@@ -208,59 +346,56 @@ static jlong zorza_load_model_impl(
     llama_context * ctx = llama_init_from_model(model, cparams);
     if (ctx == nullptr) {
         LOGE("failed to create context for: %s", path.c_str());
-        llama_model_free(model);
-        delete session;
+        delete session; // destructor frees the model
         return 0;
     }
 
-    session->model = model;
     session->ctx = ctx;
     session->vocab = llama_model_get_vocab(model);
     session->n_ctx = static_cast<int>(llama_n_ctx(ctx));
     LOGI("model loaded: %s, n_ctx=%d, threads=%d/%d", path.c_str(), session->n_ctx, n_threads, n_threads_batch);
-    static bool logged_sysinfo = false;
-    if (!logged_sysinfo) {
-        logged_sysinfo = true;
+    if (!g_logged_sysinfo.exchange(true)) {
         LOGI("llama system: %s", llama_print_system_info());
     }
+    register_session(session);
     return reinterpret_cast<jlong>(session);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeFreeModel(JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
-    Session * s = session_from(handle);
-    if (s == nullptr) return;
+    auto s = unregister_session(handle);
+    if (!s) return;
     {
         std::lock_guard<std::mutex> lock(s->mutex);
-        s->generating = false;
-        free_sampler(s);
+        s->generating.store(false);
+        s->stop.store(true);
+        s->abort.store(true);
+        free_sampler(s.get());
     }
-    if (s->ctx != nullptr) llama_free(s->ctx);
-    if (s->model != nullptr) llama_model_free(s->model);
-    delete s;
+    // shared_ptr releases the Session (ctx/model) when no in-flight call uses it.
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeModelDesc(JNIEnv * env, jobject /*thiz*/, jlong handle) {
-    Session * s = session_from(handle);
-    if (s == nullptr) return nullptr;
+    auto s = session_from(handle);
+    if (!s) return nullptr;
     char buf[256] = {0};
     llama_model_desc(s->model, buf, sizeof(buf));
-    return env->NewStringUTF(buf);
+    return string_to_jstring(env, buf);
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeContextSize(JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
-    Session * s = session_from(handle);
-    return s == nullptr ? 0 : s->n_ctx;
+    auto s = session_from(handle);
+    return s ? s->n_ctx : 0;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeFormatChat(
         JNIEnv * env, jobject /*thiz*/, jlong handle,
         jobjectArray roles, jobjectArray contents, jboolean add_assistant) {
-    Session * s = session_from(handle);
-    if (s == nullptr) return nullptr;
+    auto s = session_from(handle);
+    if (!s) return nullptr;
 
     const jsize n = env->GetArrayLength(roles);
     if (env->GetArrayLength(contents) < n) return nullptr;
@@ -290,24 +425,34 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeFormatChat(
             tmpl, msgs.data(), msgs.size(), add_assistant == JNI_TRUE, out.data(), needed);
     if (written <= 0) return nullptr;
     out.resize(static_cast<size_t>(written));
-    return env->NewStringUTF(out.c_str());
+    return string_to_jstring(env, out);
 }
 
 static jboolean zorza_start_generation_impl(
         JNIEnv * env, jobject /*thiz*/, jlong handle, jstring jprompt,
         jint max_tokens, jfloat temperature, jint top_k, jfloat top_p, jfloat min_p, jfloat repeat_penalty,
         jint seed) {
-    Session * s = session_from(handle);
-    if (s == nullptr) return JNI_FALSE;
+    auto s = session_from(handle);
+    if (!s) return JNI_FALSE;
 
     const std::string prompt = jstring_to_string(env, jprompt);
 
     std::lock_guard<std::mutex> lock(s->mutex);
-    s->generating = false;
+    s->generating.store(false);
     s->stop.store(false);
     s->abort.store(false);
-    free_sampler(s);
+    free_sampler(s.get());
     s->pending_bytes.clear();
+
+    // Clamp the answer budget so the prompt keeps a reasonable window
+    // (audit: maxTokens >= n_ctx used to squeeze the prompt down to 16 tokens).
+    const int max_allowed = s->n_ctx > 128 ? s->n_ctx - 64 : 64;
+    int effective_max = max_tokens;
+    if (effective_max > max_allowed) effective_max = max_allowed;
+    if (effective_max < 16) effective_max = 16;
+    if (effective_max != max_tokens) {
+        LOGI("max_tokens clamped: %d -> %d (n_ctx=%d)", max_tokens, effective_max, s->n_ctx);
+    }
 
     std::vector<llama_token> tokens(prompt.size() + 16);
     int n = llama_tokenize(s->vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
@@ -326,12 +471,11 @@ static jboolean zorza_start_generation_impl(
     tokens.resize(static_cast<size_t>(n));
 
     // Keep the prompt inside the context window: drop oldest tokens if needed.
-    const int limit = s->n_ctx - max_tokens;
-    const int max_prompt = limit > 16 ? limit : 16;
+    const int max_prompt = s->n_ctx - effective_max > 64 ? s->n_ctx - effective_max : 64;
     if (n > max_prompt) {
         tokens.erase(tokens.begin(), tokens.end() - max_prompt);
         n = max_prompt;
-        LOGI("prompt truncated to %d tokens", n);
+        LOGI("prompt truncated to %d tokens (n_ctx=%d, max_tokens=%d)", n, s->n_ctx, effective_max);
     }
 
     // Reuse the KV cache from the previous turn when prompt prefixes match.
@@ -347,12 +491,12 @@ static jboolean zorza_start_generation_impl(
     if (reuse > 0 && llama_memory_seq_rm(llama_get_memory(s->ctx), 0, reuse, -1)) {
         pos = reuse;
         LOGI("generation start: prompt_tokens=%d, reuse=%d, max_tokens=%d, n_ctx=%d",
-             n, reuse, max_tokens, s->n_ctx);
+             n, reuse, effective_max, s->n_ctx);
     } else {
         reuse = 0;
         llama_memory_clear(llama_get_memory(s->ctx), true);
         LOGI("generation start: prompt_tokens=%d, reuse=0, max_tokens=%d, n_ctx=%d",
-             n, max_tokens, s->n_ctx);
+             n, effective_max, s->n_ctx);
     }
     const int64_t prompt_started_us = llama_time_us();
     const int decode_count = n - reuse;
@@ -367,40 +511,48 @@ static jboolean zorza_start_generation_impl(
              decode_count, prompt_us / 1e6, decode_count / (prompt_us / 1e6), reuse);
     }
     s->cached_tokens.assign(tokens.begin(), tokens.end());
-    s->n_past = pos;
+    s->n_past.store(pos);
 
     const uint32_t useed = seed < 0 ? LLAMA_DEFAULT_SEED : static_cast<uint32_t>(seed);
     s->sampler = build_sampler(s, temperature, top_k, top_p, min_p, repeat_penalty, useed);
     if (s->sampler == nullptr) return JNI_FALSE;
 
-    s->generated = 0;
-    s->max_tokens = max_tokens;
-    s->finish_reason = 0;
-    s->generating = true;
+    s->generated.store(0);
+    s->max_tokens.store(effective_max);
+    s->finish_reason.store(0);
+    s->generating.store(true);
     return JNI_TRUE;
 }
 
 static jstring zorza_next_token_impl(JNIEnv * env, jobject /*thiz*/, jlong handle) {
-    Session * s = session_from(handle);
-    if (s == nullptr) return nullptr;
+    auto s = session_from(handle);
+    if (!s) return nullptr;
 
     std::lock_guard<std::mutex> lock(s->mutex);
-    if (!s->generating) return nullptr;
+    if (!s->generating.load()) return nullptr;
 
     for (;;) {
-        if (s->stop.load() || s->generated >= s->max_tokens) {
-            s->finish_reason = s->generated >= s->max_tokens ? 1 : 2;
-            s->generating = false;
+        if (s->stop.load() || s->generated.load() >= s->max_tokens.load()) {
+            s->finish_reason.store(s->generated.load() >= s->max_tokens.load() ? 1 : 2);
+            s->generating.store(false);
+            if (!s->pending_bytes.empty()) {
+                s->pending_bytes.clear();
+                return string_to_jstring(env, "\xEF\xBF\xBD");
+            }
             return nullptr;
         }
 
         const llama_token token = llama_sampler_sample(s->sampler, s->ctx, -1);
         if (token == LLAMA_TOKEN_NULL || llama_vocab_is_eog(s->vocab, token)) {
-            s->finish_reason = token == LLAMA_TOKEN_NULL ? 2 : 0;
-            s->generating = false;
+            s->finish_reason.store(token == LLAMA_TOKEN_NULL ? 2 : 0);
+            s->generating.store(false);
+            if (!s->pending_bytes.empty()) {
+                s->pending_bytes.clear();
+                return string_to_jstring(env, "\xEF\xBF\xBD");
+            }
             return nullptr;
         }
-        llama_sampler_accept(s->sampler, token);
+        // NOTE: llama_sampler_sample() already accepts the sampled token.
 
         char buf[512];
         int len = llama_token_to_piece(s->vocab, token, buf, static_cast<int32_t>(sizeof(buf)), 0, false);
@@ -415,30 +567,30 @@ static jstring zorza_next_token_impl(JNIEnv * env, jobject /*thiz*/, jlong handl
             s->pending_bytes.append(buf, static_cast<size_t>(len));
         }
 
-        int pos = s->n_past;
+        int pos = s->n_past.load();
         if (!decode_tokens(s, &token, 1, pos, /*want_logits*/ true)) {
             const bool aborted = s->stop.load() || s->abort.load();
             LOGE("decode failed: generated=%d, n_past=%d, n_ctx=%d%s",
-                 s->generated, s->n_past, s->n_ctx, aborted ? " (aborted)" : "");
+                 s->generated.load(), s->n_past.load(), s->n_ctx, aborted ? " (aborted)" : "");
             if (!aborted) s->cached_tokens.clear();
-            s->finish_reason = 2;
-            s->generating = false;
+            s->finish_reason.store(2);
+            s->generating.store(false);
             return nullptr;
         }
-        s->n_past = pos;
-        s->generated++;
+        s->n_past.store(pos);
+        s->generated.fetch_add(1);
 
         std::string out;
         if (take_valid_utf8(s->pending_bytes, out)) {
-            return env->NewStringUTF(out.c_str());
+            return string_to_jstring(env, out);
         }
     }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStopGeneration(JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
-    Session * s = session_from(handle);
-    if (s != nullptr) {
+    auto s = session_from(handle);
+    if (s) {
         s->stop.store(true);
         s->abort.store(true);
     }
@@ -446,20 +598,20 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStopGeneration(JNIEnv * /*env
 
 extern "C" JNIEXPORT jint JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeFinishReason(JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
-    Session * s = session_from(handle);
-    return s == nullptr ? 0 : s->finish_reason;
+    auto s = session_from(handle);
+    return s ? s->finish_reason.load() : 0;
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeTokensUsed(JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
-    Session * s = session_from(handle);
-    return s == nullptr ? 0 : s->n_past;
+    auto s = session_from(handle);
+    return s ? s->n_past.load() : 0;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeSystemInfo(JNIEnv * env, jobject /*thiz*/) {
     const char * info = llama_print_system_info();
-    return env->NewStringUTF(info != nullptr ? info : "");
+    return string_to_jstring(env, info != nullptr ? info : "");
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -467,10 +619,21 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeSupportsGpuOffload(JNIEnv * /
     return llama_supports_gpu_offload() ? JNI_TRUE : JNI_FALSE;
 }
 
+// arm64 library is built with -march=armv8.2-a+dotprod+fp16; ARMv8.0/8.1
+// devices would get SIGILL, so the loader is gated on HWCAP features.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeCpuSupported(JNIEnv * /*env*/, jobject /*thiz*/) {
+#if defined(__aarch64__)
+    const unsigned long hwcap = getauxval(AT_HWCAP);
+    const unsigned long HWCAP_ASIMDHP_BIT = 1UL << 10; // fp16 arithmetic
+    const unsigned long HWCAP_ASIMDDP_BIT = 1UL << 20; // dot product
+    return (hwcap & HWCAP_ASIMDHP_BIT) && (hwcap & HWCAP_ASIMDDP_BIT) ? JNI_TRUE : JNI_FALSE;
+#else
+    return JNI_TRUE;
+#endif
+}
+
 // --- exception-safe JNI entry points -------------------------------------
-// llama.cpp (Vulkan backend) may throw C++ exceptions from inside compute
-// (e.g. vk::Device::createComputePipeline failures on some mobile GPUs).
-// Convert them into regular error returns instead of aborting the process.
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeLoadModel(
@@ -497,13 +660,19 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGeneration(
                                            top_k, top_p, min_p, repeat_penalty, seed);
     } catch (const std::exception & e) {
         LOGE("start generation exception: %s", e.what());
-        Session * s = session_from(handle);
-        if (s != nullptr) s->generating = false;
+        auto s = session_from(handle);
+        if (s) {
+            s->generating.store(false);
+            s->finish_reason.store(3);
+        }
         return JNI_FALSE;
     } catch (...) {
         LOGE("start generation unknown exception");
-        Session * s = session_from(handle);
-        if (s != nullptr) s->generating = false;
+        auto s = session_from(handle);
+        if (s) {
+            s->generating.store(false);
+            s->finish_reason.store(3);
+        }
         return JNI_FALSE;
     }
 }
@@ -514,18 +683,22 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeNextToken(JNIEnv * env, jobje
         return zorza_next_token_impl(env, thiz, handle);
     } catch (const std::exception & e) {
         LOGE("next token exception: %s", e.what());
-        Session * s = session_from(handle);
-        if (s != nullptr) {
-            s->generating = false;
-            s->finish_reason = 2;
+        auto s = session_from(handle);
+        if (s) {
+            std::lock_guard<std::mutex> lock(s->mutex);
+            s->generating.store(false);
+            s->finish_reason.store(3);
+            s->cached_tokens.clear();
         }
         return nullptr;
     } catch (...) {
         LOGE("next token unknown exception");
-        Session * s = session_from(handle);
-        if (s != nullptr) {
-            s->generating = false;
-            s->finish_reason = 2;
+        auto s = session_from(handle);
+        if (s) {
+            std::lock_guard<std::mutex> lock(s->mutex);
+            s->generating.store(false);
+            s->finish_reason.store(3);
+            s->cached_tokens.clear();
         }
         return nullptr;
     }
@@ -548,5 +721,5 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeGpuDeviceNames(JNIEnv * env, 
         result += ": ";
         result += desc != nullptr ? desc : "";
     }
-    return env->NewStringUTF(result.c_str());
+    return string_to_jstring(env, result);
 }

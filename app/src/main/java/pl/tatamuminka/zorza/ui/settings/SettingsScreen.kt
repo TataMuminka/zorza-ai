@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -561,19 +564,37 @@ private fun ModelContent(
             scope.launch {
                 val imported = withContext(Dispatchers.IO) {
                     runCatching {
-                        val name = queryDisplayName(context, uri) ?: "model.gguf"
+                        // Sanitize the display name: a malicious DocumentsProvider
+                        // could return "../zorza.db" to escape the models directory.
+                        val rawName = queryDisplayName(context, uri)?.let { File(it).name }.orEmpty()
+                        val safeName = rawName.takeIf {
+                            it.isNotBlank() && it != "." && it != ".." && it.endsWith(".gguf", ignoreCase = true)
+                        } ?: "model.gguf"
                         val dir = File(context.filesDir, "models").apply { mkdirs() }
-                        val target = File(dir, name)
+                        val target = File(dir, safeName)
+                        if (target.canonicalPath != File(dir.canonicalFile, safeName).path) {
+                            error("Invalid file name")
+                        }
                         val stream = context.contentResolver.openInputStream(uri)
                             ?: error("Cannot open the selected file")
+                        val tmp = File(dir, safeName + ".import.part")
                         stream.use { input ->
-                            target.outputStream().use { output -> input.copyTo(output) }
+                            tmp.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        if (target.exists()) target.delete()
+                        if (!tmp.renameTo(target)) {
+                            tmp.delete()
+                            error("Cannot save the imported file")
                         }
                         target.absolutePath
                     }.getOrNull()
                 }
                 busy = false
-                if (imported != null) onModelPath(imported)
+                if (imported != null) {
+                    onModelPath(imported)
+                } else {
+                    Toast.makeText(context, R.string.model_import_failed, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -924,6 +945,39 @@ private fun AboutContent(onShareLogs: () -> Unit) {
     OutlinedButton(onClick = onShareLogs, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.share_logs))
     }
+    var licensesText by remember { mutableStateOf<String?>(null) }
+    var showLicenses by remember { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = {
+            licensesText = runCatching {
+                val notices = context.assets.open("THIRD_PARTY_NOTICES.txt")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val gpl = context.assets.open("GPL-3.0.txt")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                notices + "\n\n" + gpl
+            }.getOrDefault("")
+            showLicenses = true
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.licenses_button))
+    }
+    if (showLicenses) {
+        AlertDialog(
+            onDismissRequest = { showLicenses = false },
+            title = { Text(stringResource(R.string.licenses_title)) },
+            text = {
+                Text(
+                    text = licensesText.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.verticalScroll(rememberScrollState()).heightIn(max = 420.dp),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showLicenses = false }) { Text(stringResource(R.string.ok)) }
+            },
+        )
+    }
 }
 
 @Suppress("DEPRECATION")
@@ -974,6 +1028,8 @@ private fun ChatSettingsContent(
 }
 
 
+private const val MAX_IMPORT_BYTES = 20 * 1024 * 1024
+
 @Composable
 private fun DataContent(onImportJson: (String) -> Unit) {
     val context = LocalContext.current
@@ -983,10 +1039,26 @@ private fun DataContent(onImportJson: (String) -> Unit) {
             scope.launch {
                 val text = withContext(Dispatchers.IO) {
                     runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val chunk = ByteArray(64 * 1024)
+                            var total = 0
+                            while (true) {
+                                val read = input.read(chunk)
+                                if (read < 0) break
+                                total += read
+                                if (total > MAX_IMPORT_BYTES) error("File too large")
+                                out.write(chunk, 0, read)
+                            }
+                            out.toString("UTF-8")
+                        }
                     }.getOrNull()
                 }
-                if (!text.isNullOrBlank()) onImportJson(text)
+                if (!text.isNullOrBlank()) {
+                    onImportJson(text)
+                } else {
+                    Toast.makeText(context, R.string.import_json_failed, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

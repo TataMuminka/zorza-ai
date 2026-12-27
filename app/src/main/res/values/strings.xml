@@ -70,7 +70,6 @@
     <string name="version_label">Version</string>
     <string name="version_format">%1$s (%2$d)</string>
     <string name="section_about">About</string>
-    <string name="about_local">Local AI model client. No account, no telemetry, no network permissions.</string>
     <string name="temp_chat">Temporary</string>
     <string name="temp_chat_title">Temporary chat</string>
     <string name="search_conversations">Search chats</string>
@@ -167,4 +166,11 @@
     <string name="summary_header">Summary of the earlier conversation:</string>
     <string name="compress_instruction">Summarise the older part of the conversation between the user and the assistant. Write a concise summary (max 200 words) in English, keeping key facts, decisions, questions and answers and important context. Output only the summary, no comments.</string>
     <string name="compress_prev_label">Previous summary:</string>
+    <string name="generation_failed">Generation interrupted by an engine error. Tap Regenerate to try again.</string>
+    <string name="export_failed">Could not save the file</string>
+    <string name="import_json_ok">Conversation imported</string>
+    <string name="import_json_failed">Could not import the conversation</string>
+    <string name="model_import_failed">Could not import the model file</string>
+    <string name="licenses_button">Licenses</string>
+    <string name="licenses_title">Licenses and notices</string>
 </resources>

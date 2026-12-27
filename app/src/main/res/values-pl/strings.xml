@@ -67,7 +67,6 @@
     <string name="version_label">Wersja</string>
     <string name="version_format">%1$s (%2$d)</string>
     <string name="section_about">O aplikacji</string>
-    <string name="about_local">Klient lokalnych modeli AI. Brak konta, telemetrii i uprawnień sieciowych.</string>
     <string name="temp_chat">Tymczasowa</string>
     <string name="temp_chat_title">Rozmowa tymczasowa</string>
     <string name="search_conversations">Szukaj rozmów</string>
@@ -164,4 +163,11 @@
     <string name="summary_header">Streszczenie wcześniejszej rozmowy:</string>
     <string name="compress_instruction">Streść starszą część rozmowy użytkownika z asystentem. Napisz zwięzłe streszczenie (maksymalnie 200 słów) po polsku, zachowując kluczowe fakty, ustalenia, pytania i odpowiedzi oraz ważny kontekst. Zwróć wyłącznie streszczenie, bez komentarzy.</string>
     <string name="compress_prev_label">Poprzednie streszczenie:</string>
+    <string name="generation_failed">Generowanie przerwane błędem silnika. Kliknij Ponów, aby spróbować ponownie.</string>
+    <string name="export_failed">Nie udało się zapisać pliku</string>
+    <string name="import_json_ok">Zaimportowano rozmowę</string>
+    <string name="import_json_failed">Nie udało się zaimportować rozmowy</string>
+    <string name="model_import_failed">Nie udało się zaimportować pliku modelu</string>
+    <string name="licenses_button">Licencje</string>
+    <string name="licenses_title">Licencje i informacje prawne</string>
 </resources>

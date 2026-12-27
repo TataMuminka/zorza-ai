@@ -91,12 +91,27 @@ class ChatRepository(private val dao: ChatDao) {
 
     /** Imports a conversation from JSON; returns the new conversation id. */
     suspend fun importJson(json: String): Long? {
+        if (json.length > MAX_IMPORT_CHARS) return null
         val dto = ChatExport.decode(json) ?: return null
-        val id = createConversation(title = dto.title.trim().ifBlank { "…" }, systemPrompt = dto.systemPrompt)
-        dto.messages.forEach { message ->
-            val role = if (message.role == "user") "user" else "assistant"
-            addMessage(id, role, message.text, message.thinkSecs, message.truncated)
+        val id = createConversation(
+            title = dto.title.trim().ifBlank { "…" }.take(ChatExport.MAX_TITLE_CHARS),
+            systemPrompt = dto.systemPrompt,
+        )
+        try {
+            dto.messages.forEach { message ->
+                val role = if (message.role == "user") "user" else "assistant"
+                addMessage(id, role, message.text, message.thinkSecs, message.truncated, message.thinkText)
+            }
+        } catch (error: Throwable) {
+            // Roll back a partially imported conversation.
+            runCatching { delete(id) }
+            throw error
         }
         return id
+    }
+
+    private companion object {
+        /** Hard cap before JSON parsing (20 MB of UTF-16 chars). */
+        const val MAX_IMPORT_CHARS = 10_000_000
     }
 }

@@ -9,6 +9,7 @@ data class ExportedMessage(
     val text: String,
     val thinkSecs: Float? = null,
     val truncated: Boolean = false,
+    val thinkText: String? = null,
 )
 
 @Serializable
@@ -38,16 +39,28 @@ object ChatExport {
                     text = it.text,
                     thinkSecs = it.thinkSecs,
                     truncated = it.truncated,
+                    thinkText = it.thinkText,
                 )
             },
         )
         return json.encodeToString(ExportedConversation.serializer(), dto)
     }
 
+    const val FORMAT_VERSION = 1
+    const val MAX_MESSAGES = 5000
+    const val MAX_TITLE_CHARS = 200
+    const val MAX_MESSAGE_CHARS = 500_000
+
     fun decode(text: String): ExportedConversation? =
         runCatching { json.decodeFromString(ExportedConversation.serializer(), text) }
             .getOrNull()
-            ?.takeIf { it.title.isNotBlank() || it.messages.isNotEmpty() }
+            ?.takeIf { dto ->
+                dto.formatVersion == FORMAT_VERSION &&
+                    (dto.title.isNotBlank() || dto.messages.isNotEmpty()) &&
+                    dto.title.length <= MAX_TITLE_CHARS &&
+                    dto.messages.size <= MAX_MESSAGES &&
+                    dto.messages.all { it.text.length <= MAX_MESSAGE_CHARS && (it.thinkText?.length ?: 0) <= MAX_MESSAGE_CHARS }
+            }
 
     fun toMarkdown(title: String, messages: List<MessageEntity>): String = buildString {
         append("# ").append(title.ifBlank { "Rozmowa" }).append("\n\n")

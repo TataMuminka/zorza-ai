@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -147,7 +148,11 @@ class ModelManager(private val appContext: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val hf = HfClient()
+    private val jobsLock = Any()
     private val jobs = mutableMapOf<String, Job>()
+
+    /** Base file names with an active download job: prevents sharing a .part/target. */
+    private val activeTargets = mutableSetOf<String>()
 
     private val modelsDir: File
         get() = File(appContext.filesDir, "models").apply { mkdirs() }
@@ -197,52 +202,78 @@ class ModelManager(private val appContext: Context) {
 
     fun download(repo: String, fileName: String) {
         val key = downloadKey(repo, fileName)
-        if (jobs[key]?.isActive == true) return
-        setStatus(key, DownloadStatus.Running(0, 0))
-        jobs[key] = scope.launch {
-            try {
-                val target = File(modelsDir, fileName.substringAfterLast('/'))
-                val part = File(modelsDir, target.name + ".part")
-                val expectedSha = runCatching {
-                    hf.listGgufFiles(repo)
-                        .firstOrNull { it.path == fileName || it.path.endsWith("/$fileName") }
-                        ?.sha256
-                }.getOrNull()
-
-                var attempt = 0
-                while (true) {
-                    attempt++
-                    try {
-                        downloadWithResume(hf.downloadUrl(repo, fileName), part, key)
-                        if (expectedSha != null) {
+        // Two repos can carry the same base file name; both would share the
+        // same .part/target file, so only one download per target may run.
+        val targetName = File(fileName.substringAfterLast('/')).name.takeIf { it.isNotBlank() && it != "." && it != ".." }
+        if (targetName == null) {
+            setStatus(key, DownloadStatus.Failed("Nieprawidłowa nazwa pliku"))
+            return
+        }
+        var started: Job? = null
+        synchronized(jobsLock) {
+            if (jobs[key]?.isActive == true) return
+            if (!activeTargets.add(targetName)) {
+                setStatus(key, DownloadStatus.Failed("Ten plik jest już pobierany"))
+                return
+            }
+            setStatus(key, DownloadStatus.Running(0, 0))
+            var myJob: Job? = null
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val target = File(modelsDir, targetName)
+                    val part = File(modelsDir, target.name + ".part")
+                    var attempt = 0
+                    while (true) {
+                        attempt++
+                        try {
+                            // Fail closed: metadata and a valid SHA-256 are required.
+                            val files = hf.listGgufFiles(repo)
+                            val meta = files.firstOrNull { it.path == fileName }
+                                ?: files.firstOrNull { it.path.endsWith("/$fileName") }
+                                ?: error("Nie znaleziono pliku $fileName w repozytorium")
+                            val expectedSha = meta.sha256?.trim()?.lowercase()
+                                ?.takeIf { h -> h.length == 64 && h.all { it in "0123456789abcdef" } }
+                                ?: error("Brak poprawnej sumy SHA-256 dla pliku")
+                            downloadWithResume(hf.downloadUrl(repo, fileName), part, key)
+                            if (meta.size > 0 && part.length() != meta.size) {
+                                part.delete()
+                                error("Rozmiar pliku nie zgadza się")
+                            }
                             val actual = sha256Of(part)
                             if (actual == null || !actual.equals(expectedSha, ignoreCase = true)) {
                                 part.delete()
                                 error("Suma SHA-256 się nie zgadza")
                             }
+                            if (target.exists()) target.delete()
+                            if (!part.renameTo(target)) error("Nie udało się zapisać pliku")
+                            break
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Throwable) {
+                            if (attempt >= MAX_DOWNLOAD_ATTEMPTS) throw error
+                            delay(attempt * 1500L)
+                            setStatus(key, DownloadStatus.Running(part.length(), 0))
                         }
-                        if (target.exists()) target.delete()
-                        if (!part.renameTo(target)) error("Nie udało się zapisać pliku")
-                        break
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Throwable) {
-                        if (attempt >= MAX_DOWNLOAD_ATTEMPTS) throw error
-                        delay(attempt * 1500L)
-                        setStatus(key, DownloadStatus.Running(part.length(), 0))
+                    }
+                    refresh()
+                    setStatus(key, DownloadStatus.Done)
+                } catch (cancelled: CancellationException) {
+                    setStatus(key, DownloadStatus.Failed("Anulowano"))
+                    throw cancelled
+                } catch (error: Throwable) {
+                    setStatus(key, DownloadStatus.Failed(friendlyError(error)))
+                } finally {
+                    synchronized(jobsLock) {
+                        activeTargets.remove(targetName)
+                        if (jobs[key] === myJob) jobs.remove(key)
                     }
                 }
-                refresh()
-                setStatus(key, DownloadStatus.Done)
-            } catch (cancelled: CancellationException) {
-                setStatus(key, DownloadStatus.Failed("Anulowano"))
-                throw cancelled
-            } catch (error: Throwable) {
-                setStatus(key, DownloadStatus.Failed(friendlyError(error)))
-            } finally {
-                jobs.remove(key)
             }
+            myJob = job
+            jobs[key] = job
+            started = job
         }
+        started?.start()
     }
 
     /** Runs a short generation with a separate engine and reports tokens/second. */
@@ -283,7 +314,8 @@ class ModelManager(private val appContext: Context) {
     }
 
     fun cancel(key: String) {
-        jobs.remove(key)?.cancel()
+        val job = synchronized(jobsLock) { jobs.remove(key) }
+        job?.cancel()
     }
 
     fun delete(model: InstalledModel) {

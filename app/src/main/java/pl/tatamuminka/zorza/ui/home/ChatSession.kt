@@ -14,9 +14,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import pl.tatamuminka.zorza.R
 import pl.tatamuminka.zorza.data.ChatExport
 import pl.tatamuminka.zorza.data.ChatRepository
@@ -92,6 +94,8 @@ class ChatSession(
 
     private var replyJob: Job? = null
     private var compressJob: Job? = null
+    private var loadJob: Job? = null
+    private var loadSeq: Long = 0L
 
     /** Compressed summary of the older part of the current conversation. */
     var historySummary: String = ""
@@ -161,10 +165,14 @@ class ChatSession(
         val conversation = chatRepository.getConversation(convId) ?: return
         val all = chatRepository.messages(convId)
         val toCompress = HistoryCompaction.messagesToCompress(all, conversation.summaryUpToId)
-        if (toCompress.size < 2) return
+        // Need at least two exchanges before folding anything into the summary.
+        if (toCompress.size < 4) return
         val nCtx = controller.engine.contextSize()
         if (nCtx <= 0) return
-        val estimated = HistoryCompaction.estimateTokens(all)
+        // Only the part not yet covered by the summary counts toward the threshold;
+        // otherwise every turn would re-trigger compression.
+        val active = all.filter { it.id > conversation.summaryUpToId }
+        val estimated = HistoryCompaction.estimateTokens(active)
         if (estimated < (nCtx * 0.45f).toInt()) return
 
         val transcript = toCompress.joinToString("\n") { message ->
@@ -219,17 +227,45 @@ class ChatSession(
 
     fun cancelGeneration() {
         controller.engine.stop()
-        replyJob?.cancel()
+        val job = replyJob
         replyJob = null
+        job?.cancel()
         streaming = false
+    }
+
+    /**
+     * Called by [EngineController] before the native model is unloaded or
+     * replaced: stops and joins in-flight native work so the session pointer is
+     * never freed while still in use.
+     */
+    suspend fun prepareForEngineChange() {
+        compressJob?.cancel()
+        compressJob?.let { withTimeoutOrNull(3000) { it.join() } }
+        compressJob = null
+        controller.engine.stop()
+        val job = replyJob
+        if (job != null) {
+            val self = currentCoroutineContext()[Job]
+            if (job !== self) {
+                job.cancel()
+                withTimeoutOrNull(3000) { job.join() }
+                if (replyJob === job) {
+                    replyJob = null
+                    streaming = false
+                }
+            }
+        }
     }
 
     fun loadConversation(conversation: ConversationEntity) {
         cancelGeneration()
         compressJob?.cancel()
         compressJob = null
-        scope.launch {
+        loadJob?.cancel()
+        val seq = ++loadSeq
+        loadJob = scope.launch {
             val loaded = chatRepository.messages(conversation.id)
+            if (seq != loadSeq) return@launch
             messages.clear()
             nextId = 1L
             loaded.forEach { entity -> messages.add(entity.toUiMessage(nextId++)) }
@@ -248,6 +284,9 @@ class ChatSession(
 
     fun startNewChat(temporaryChat: Boolean) {
         cancelGeneration()
+        loadSeq++
+        loadJob?.cancel()
+        loadJob = null
         compressJob?.cancel()
         compressJob = null
         historySummary = ""
@@ -284,26 +323,36 @@ class ChatSession(
         val existingConversationId = currentConversation?.id
 
         replyJob = scope.launch {
-            if (follow) followRequests.tryEmit(Unit)
-            var convId = existingConversationId
-            if (!wasTemporary && convId == null) {
-                convId = chatRepository.createConversation(
-                    title = ChatExport.autoTitle(trimmed).ifBlank { defaultTitle },
-                    modelPath = conversationModelPath,
-                )
-                currentConversation = chatRepository.getConversation(convId)
+            try {
+                if (follow) followRequests.tryEmit(Unit)
+                var convId = existingConversationId
+                if (!wasTemporary && convId == null) {
+                    convId = chatRepository.createConversation(
+                        title = ChatExport.autoTitle(trimmed).ifBlank { defaultTitle },
+                        modelPath = conversationModelPath,
+                    )
+                    currentConversation = chatRepository.getConversation(convId)
+                }
+                var assistantRowId: Long? = null
+                if (!wasTemporary && convId != null) {
+                    userMessage.dbMessageId = chatRepository.addMessage(convId, "user", trimmed)
+                    // Insert the assistant row up front so a partial answer survives
+                    // an app kill in the middle of streaming.
+                    assistantRowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
+                    assistant.dbMessageId = assistantRowId
+                }
+                val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
+                val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+                runReply(assistant, wasTemporary, convId, assistantRowId, prompt, rawPrefix = "")
+            } catch (cancelled: CancellationException) {
+                streaming = false
+                throw cancelled
+            } catch (error: Throwable) {
+                streaming = false
+                assistant.phase = AssistantPhase.Done
+                assistant.error = error.message ?: "Error"
+                DiagLog.add("send error: ${error.message}")
             }
-            var assistantRowId: Long? = null
-            if (!wasTemporary && convId != null) {
-                userMessage.dbMessageId = chatRepository.addMessage(convId, "user", trimmed)
-                // Insert the assistant row up front so a partial answer survives
-                // an app kill in the middle of streaming.
-                assistantRowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
-                assistant.dbMessageId = assistantRowId
-            }
-            val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
-            val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
-            runReply(assistant, wasTemporary, convId, assistantRowId, prompt, rawPrefix = "")
         }
     }
 
@@ -315,22 +364,33 @@ class ChatSession(
         val old = messages[index] as? UiMessage.Assistant ?: return
         val wasTemporary = temporary
         val convId = if (wasTemporary) null else currentConversation?.id
+        streaming = true
         replyJob = scope.launch {
-            old.dbMessageId?.let { rowId ->
-                if (!wasTemporary) runCatching { chatRepository.deleteMessage(rowId) }
+            var assistant: UiMessage.Assistant? = null
+            try {
+                old.dbMessageId?.let { rowId ->
+                    if (!wasTemporary) runCatching { chatRepository.deleteMessage(rowId) }
+                }
+                messages.removeAt(index)
+                val fresh = UiMessage.Assistant(nextId++)
+                assistant = fresh
+                messages.add(fresh)
+                var rowId: Long? = null
+                if (!wasTemporary && convId != null) {
+                    rowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
+                    fresh.dbMessageId = rowId
+                }
+                val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
+                val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+                runReply(fresh, wasTemporary, convId, rowId, prompt, rawPrefix = "")
+            } catch (cancelled: CancellationException) {
+                streaming = false
+                throw cancelled
+            } catch (error: Throwable) {
+                streaming = false
+                DiagLog.add("regenerate error: ${error.message}")
+                assistant?.apply { phase = AssistantPhase.Done; this.error = error.message ?: "Error" }
             }
-            messages.removeAt(index)
-            val assistant = UiMessage.Assistant(nextId++)
-            messages.add(assistant)
-            var rowId: Long? = null
-            if (!wasTemporary && convId != null) {
-                rowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
-                assistant.dbMessageId = rowId
-            }
-            val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
-            val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
-            streaming = true
-            runReply(assistant, wasTemporary, convId, rowId, prompt, rawPrefix = "")
         }
     }
 
@@ -343,25 +403,36 @@ class ChatSession(
         val message = messages[index] as? UiMessage.User ?: return
         val wasTemporary = temporary
         val convId = if (wasTemporary) null else currentConversation?.id
+        streaming = true
         replyJob = scope.launch {
-            while (messages.size > index + 1) messages.removeAt(messages.size - 1)
-            messages[index] = UiMessage.User(userId, trimmed, message.dbMessageId)
-            val userRowId = message.dbMessageId
-            if (!wasTemporary && convId != null && userRowId != null) {
-                chatRepository.setMessageText(userRowId, trimmed)
-                chatRepository.deleteMessagesAfter(convId, userRowId)
+            var assistant: UiMessage.Assistant? = null
+            try {
+                while (messages.size > index + 1) messages.removeAt(messages.size - 1)
+                messages[index] = UiMessage.User(userId, trimmed, message.dbMessageId)
+                val userRowId = message.dbMessageId
+                if (!wasTemporary && convId != null && userRowId != null) {
+                    chatRepository.setMessageText(userRowId, trimmed)
+                    chatRepository.deleteMessagesAfter(convId, userRowId)
+                }
+                val fresh = UiMessage.Assistant(nextId++)
+                assistant = fresh
+                messages.add(fresh)
+                var rowId: Long? = null
+                if (!wasTemporary && convId != null) {
+                    rowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
+                    fresh.dbMessageId = rowId
+                }
+                val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
+                val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+                runReply(fresh, wasTemporary, convId, rowId, prompt, rawPrefix = "")
+            } catch (cancelled: CancellationException) {
+                streaming = false
+                throw cancelled
+            } catch (error: Throwable) {
+                streaming = false
+                DiagLog.add("edit error: ${error.message}")
+                assistant?.apply { phase = AssistantPhase.Done; this.error = error.message ?: "Error" }
             }
-            val assistant = UiMessage.Assistant(nextId++)
-            messages.add(assistant)
-            var rowId: Long? = null
-            if (!wasTemporary && convId != null) {
-                rowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
-                assistant.dbMessageId = rowId
-            }
-            val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
-            val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
-            streaming = true
-            runReply(assistant, wasTemporary, convId, rowId, prompt, rawPrefix = "")
         }
     }
 
@@ -372,15 +443,25 @@ class ChatSession(
         if (assistant.phase != AssistantPhase.Done) return
         val wasTemporary = temporary
         val convId = if (wasTemporary) null else currentConversation?.id
+        streaming = true
         replyJob = scope.launch {
-            val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
-            val turns = buildTurns(systemPrompt, excludeAssistantId = assistant.id)
-            val prefix = assistant.text
-            val prompt = controller.engine.buildPrompt(turns) + prefix
-            assistant.phase = AssistantPhase.Answering
-            assistant.truncated = false
-            streaming = true
-            runReply(assistant, wasTemporary, convId, assistant.dbMessageId, prompt, rawPrefix = prefix)
+            try {
+                val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
+                val turns = buildTurns(systemPrompt, excludeAssistantId = assistant.id)
+                val prefix = assistant.text
+                val prompt = controller.engine.buildPrompt(turns) + prefix
+                assistant.phase = AssistantPhase.Answering
+                assistant.truncated = false
+                runReply(assistant, wasTemporary, convId, assistant.dbMessageId, prompt, rawPrefix = prefix)
+            } catch (cancelled: CancellationException) {
+                streaming = false
+                throw cancelled
+            } catch (error: Throwable) {
+                streaming = false
+                assistant.phase = AssistantPhase.Done
+                assistant.error = error.message ?: "Error"
+                DiagLog.add("continue error: ${error.message}")
+            }
         }
     }
 
@@ -469,9 +550,19 @@ class ChatSession(
             if (assistant.phase == AssistantPhase.Thinking) {
                 assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
             }
-            assistant.truncated = controller.engine.finishReason() == 1
+            val finish = controller.engine.finishReason()
+            assistant.truncated = finish == 1
             assistant.phase = AssistantPhase.Done
-            DiagLog.add("generation done: finishReason=${controller.engine.finishReason()}, answerChars=${assistant.text.length}, thinkChars=${assistant.thinkText.length}")
+            DiagLog.add("generation done: finishReason=$finish, answerChars=${assistant.text.length}, thinkChars=${assistant.thinkText.length}")
+            if (finish == 2) {
+                // Native decode failure (not a user stop: stop cancels the coroutine).
+                if (controller.gpuActive) {
+                    controller.fallbackToCpu(scope)
+                    assistant.error = appContext.getString(R.string.gpu_fallback_error)
+                } else {
+                    assistant.error = appContext.getString(R.string.generation_failed)
+                }
+            }
             contextUse = refreshContextUsage()
             if (!wasTemporary && convId != null) {
                 withContext(NonCancellable) { persistAssistant(convId, rowId, assistant) }
@@ -493,14 +584,18 @@ class ChatSession(
                 assistant.error = error.message ?: "Error"
             }
         } finally {
-            streaming = false
+            val self = currentCoroutineContext()[Job]
+            if (replyJob === self || replyJob == null) streaming = false
+            if (replyJob === self) replyJob = null
         }
         compressAfter?.let { maybeAutoCompress(it) }
     }
 
     fun stop() {
         controller.engine.stop()
-        replyJob?.cancel()
+        val job = replyJob
+        replyJob = null
+        job?.cancel()
         streaming = false
         val last = messages.lastOrNull()
         if (last is UiMessage.Assistant && last.phase != AssistantPhase.Done) {

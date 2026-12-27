@@ -87,4 +87,13 @@ class MarkdownTest {
         val inlines = Markdown.parseInline("snake_case_name")
         assertEquals(listOf(MdInline.Text("snake_case_name")), inlines)
     }
+
+    @Test
+    fun unclosedMarkersAreLiteral() {
+        val brackets = "[".repeat(5000)
+        val inlines = Markdown.parseInline(brackets)
+        assertEquals(listOf(MdInline.Text(brackets)), inlines)
+        val stars = "*".repeat(2001)
+        assertTrue(Markdown.parseInline(stars).isNotEmpty())
+    }
 }

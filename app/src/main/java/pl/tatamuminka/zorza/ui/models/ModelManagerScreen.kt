@@ -1,5 +1,6 @@
 package pl.tatamuminka.zorza.ui.models
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +87,8 @@ fun ModelManagerScreen(
     var loadingFiles by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { manager.refresh() }
+
+    BackHandler(onBack = onBack)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
