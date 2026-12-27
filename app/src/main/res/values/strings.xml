@@ -147,4 +147,9 @@
     <string name="action_regenerate">Regenerate</string>
     <string name="action_continue">Continue</string>
     <string name="action_edit">Edit</string>
+    <string name="seed_label">Seed</string>
+    <string name="seed_random">Random</string>
+    <string name="diagnostics_title">Backend diagnostics</string>
+    <string name="diagnostics_gpu_supported">GPU offload (Vulkan): available</string>
+    <string name="diagnostics_gpu_unsupported">GPU offload (Vulkan): not available in this build</string>
 </resources>

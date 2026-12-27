@@ -33,6 +33,7 @@ internal object LlamaBridge {
         topP: Float,
         minP: Float,
         repeatPenalty: Float,
+        seed: Int,
     ): Boolean
 
     external fun nativeNextToken(handle: Long): String?
@@ -42,4 +43,8 @@ internal object LlamaBridge {
     external fun nativeFinishReason(handle: Long): Int
 
     external fun nativeTokensUsed(handle: Long): Int
+
+    external fun nativeSystemInfo(): String
+
+    external fun nativeSupportsGpuOffload(): Boolean
 }

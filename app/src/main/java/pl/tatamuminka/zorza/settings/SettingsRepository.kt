@@ -47,6 +47,7 @@ class SettingsRepository(context: Context) {
                 topK = (prefs[Keys.TOP_K] ?: 40).coerceIn(0, 100),
                 minP = (prefs[Keys.MIN_P] ?: 0.05f).coerceIn(0f, 0.5f),
                 repeatPenalty = (prefs[Keys.REPEAT_PENALTY] ?: 1.1f).coerceIn(1f, 1.5f),
+                seed = prefs[Keys.SEED] ?: -1,
             )
         }
 
@@ -78,6 +79,8 @@ class SettingsRepository(context: Context) {
     suspend fun setMinP(value: Float) = store.edit { it[Keys.MIN_P] = value.coerceIn(0f, 0.5f) }
     suspend fun setRepeatPenalty(value: Float) = store.edit { it[Keys.REPEAT_PENALTY] = value.coerceIn(1f, 1.5f) }
 
+    suspend fun setSeed(value: Int) = store.edit { it[Keys.SEED] = value }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -98,5 +101,6 @@ class SettingsRepository(context: Context) {
         val TOP_K = intPreferencesKey("top_k")
         val MIN_P = floatPreferencesKey("min_p")
         val REPEAT_PENALTY = floatPreferencesKey("repeat_penalty")
+        val SEED = intPreferencesKey("seed")
     }
 }

@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
                                 onTopK = { value -> scope.launch { repository.setTopK(value) } },
                                 onMinP = { value -> scope.launch { repository.setMinP(value) } },
                                 onRepeatPenalty = { value -> scope.launch { repository.setRepeatPenalty(value) } },
+                                onSeed = { value -> scope.launch { repository.setSeed(value) } },
                             )
 
                             Screen.MODELS -> ModelManagerScreen(

@@ -20,6 +20,8 @@ data class GenerationParams(
     val topP: Float = 0.95f,
     val minP: Float = 0.05f,
     val repeatPenalty: Float = 1.1f,
+    /** -1 = random seed each time, otherwise a fixed seed for reproducible output. */
+    val seed: Int = -1,
 )
 
 data class ChatTurn(val role: String, val content: String)
@@ -89,6 +91,7 @@ class LlamaEngine {
             params.topP,
             params.minP,
             params.repeatPenalty,
+            params.seed,
         )
         check(started) { "Generation failed to start" }
         try {
@@ -121,6 +124,11 @@ class LlamaEngine {
 
     companion object {
         fun nativeVersion(): String = LlamaBridge.nativeVersion()
+
+        /** llama.cpp backend description (CPU features, enabled backends). */
+        fun systemInfo(): String = runCatching { LlamaBridge.nativeSystemInfo() }.getOrDefault("")
+
+        fun supportsGpuOffload(): Boolean = runCatching { LlamaBridge.nativeSupportsGpuOffload() }.getOrDefault(false)
 
         /**
          * Picks the number of fast cores (big/medium) from cpufreq: generation is

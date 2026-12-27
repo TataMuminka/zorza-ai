@@ -354,6 +354,7 @@ class ChatSession(
                     topP = settingsSnapshot.topP,
                     minP = settingsSnapshot.minP,
                     repeatPenalty = settingsSnapshot.repeatPenalty,
+                    seed = settingsSnapshot.seed,
                 ),
             ).collect { piece ->
                 if (firstPiece) {

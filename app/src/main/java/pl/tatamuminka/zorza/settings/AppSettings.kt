@@ -33,4 +33,5 @@ data class AppSettings(
     val topK: Int = 40,
     val minP: Float = 0.05f,
     val repeatPenalty: Float = 1.1f,
+    val seed: Int = -1,
 )

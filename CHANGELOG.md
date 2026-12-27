@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12 — 2026-12-26
+
+- Parametr „Ziarno (seed)” w Ustawieniach → Generowanie: puste = losowe, liczba = powtarzalne generowanie (przekazywane do samplera llama.cpp).
+- Diagnostyka backendu w UI (Ustawienia → Generowanie): opis backendu/flag CPU z llama.cpp oraz informacja o dostępności offloadu GPU (Vulkan).
+- Wersja 1.12, versionCode 22.
+
 ## 1.11 — 2026-12-26
 
 - Ponowne użycie KV cache między turami: przy kolejnej wiadomości silnik przetwarza tylko nową część promptu (wspólny prefiks zostaje w pamięci), co przyspiesza wieloturowe rozmowy.

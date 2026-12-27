@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -116,6 +117,7 @@ fun SettingsScreen(
     onTopK: (Int) -> Unit,
     onMinP: (Float) -> Unit,
     onRepeatPenalty: (Float) -> Unit,
+    onSeed: (Int) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -194,6 +196,7 @@ fun SettingsScreen(
                     onTopK = onTopK,
                     onMinP = onMinP,
                     onRepeatPenalty = onRepeatPenalty,
+                    onSeed = onSeed,
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_language)) {
@@ -611,6 +614,7 @@ private fun GenerationContent(
     onTopK: (Int) -> Unit,
     onMinP: (Float) -> Unit,
     onRepeatPenalty: (Float) -> Unit,
+    onSeed: (Int) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var localContext by remember(settings.contextSize) { mutableStateOf(settings.contextSize.toFloat()) }
@@ -721,6 +725,66 @@ private fun GenerationContent(
         display = { String.format(Locale.getDefault(), "%.2f", it) },
         onChange = onRepeatPenalty,
     )
+    SeedRow(seed = settings.seed, onSeed = onSeed)
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    BackendDiagnostics()
+}
+
+@Composable
+private fun SeedRow(seed: Int, onSeed: (Int) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    var text by remember(seed) { mutableStateOf(if (seed < 0) "" else seed.toString()) }
+    LaunchedEffect(text) {
+        delay(400)
+        val parsed = text.trim().toIntOrNull()
+        val value = if (text.isBlank()) -1 else (parsed ?: return@LaunchedEffect)
+        if (value != seed) onSeed(value)
+    }
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                text = stringResource(R.string.seed_label),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
+            )
+            Text(
+                text = if (text.isBlank()) stringResource(R.string.seed_random) else text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        OutlinedTextField(
+            value = text,
+            onValueChange = { raw -> text = raw.filter { it.isDigit() }.take(10) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.seed_random)) },
+            singleLine = true,
+        )
+    }
+}
+
+@Composable
+private fun BackendDiagnostics() {
+    val scheme = MaterialTheme.colorScheme
+    val info = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.systemInfo() }.getOrDefault("") }
+    val gpu = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.supportsGpuOffload() }.getOrDefault(false) }
+    Text(
+        text = stringResource(R.string.diagnostics_title),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Text(
+        text = stringResource(if (gpu) R.string.diagnostics_gpu_supported else R.string.diagnostics_gpu_unsupported),
+        style = MaterialTheme.typography.bodySmall,
+        color = scheme.onSurfaceVariant,
+    )
+    if (info.isNotBlank()) {
+        Text(
+            text = info,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            color = scheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable

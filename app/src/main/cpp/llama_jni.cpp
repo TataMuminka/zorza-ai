@@ -91,7 +91,7 @@ void free_sampler(Session * s) {
     }
 }
 
-llama_sampler * build_sampler(Session * s, float temperature, int top_k, float top_p, float min_p, float repeat_penalty) {
+llama_sampler * build_sampler(Session * s, float temperature, int top_k, float top_p, float min_p, float repeat_penalty, uint32_t seed) {
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
     sparams.no_perf = true;
     llama_sampler * chain = llama_sampler_chain_init(sparams);
@@ -108,7 +108,7 @@ llama_sampler * build_sampler(Session * s, float temperature, int top_k, float t
         if (top_p < 1.0f) llama_sampler_chain_add(chain, llama_sampler_init_top_p(top_p, 1));
         if (min_p > 0.0f) llama_sampler_chain_add(chain, llama_sampler_init_min_p(min_p, 1));
         llama_sampler_chain_add(chain, llama_sampler_init_temp(temperature));
-        llama_sampler_chain_add(chain, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+        llama_sampler_chain_add(chain, llama_sampler_init_dist(seed));
     }
     return chain;
 }
@@ -274,7 +274,8 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeFormatChat(
 extern "C" JNIEXPORT jboolean JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGeneration(
         JNIEnv * env, jobject /*thiz*/, jlong handle, jstring jprompt,
-        jint max_tokens, jfloat temperature, jint top_k, jfloat top_p, jfloat min_p, jfloat repeat_penalty) {
+        jint max_tokens, jfloat temperature, jint top_k, jfloat top_p, jfloat min_p, jfloat repeat_penalty,
+        jint seed) {
     Session * s = session_from(handle);
     if (s == nullptr) return JNI_FALSE;
 
@@ -340,7 +341,8 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGeneration(
     s->cached_tokens.assign(tokens.begin(), tokens.end());
     s->n_past = pos;
 
-    s->sampler = build_sampler(s, temperature, top_k, top_p, min_p, repeat_penalty);
+    const uint32_t useed = seed < 0 ? LLAMA_DEFAULT_SEED : static_cast<uint32_t>(seed);
+    s->sampler = build_sampler(s, temperature, top_k, top_p, min_p, repeat_penalty, useed);
     if (s->sampler == nullptr) return JNI_FALSE;
 
     s->generated = 0;
@@ -425,4 +427,15 @@ extern "C" JNIEXPORT jint JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeTokensUsed(JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
     Session * s = session_from(handle);
     return s == nullptr ? 0 : s->n_past;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeSystemInfo(JNIEnv * env, jobject /*thiz*/) {
+    const char * info = llama_print_system_info();
+    return env->NewStringUTF(info != nullptr ? info : "");
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeSupportsGpuOffload(JNIEnv * /*env*/, jobject /*thiz*/) {
+    return llama_supports_gpu_offload() ? JNI_TRUE : JNI_FALSE;
 }

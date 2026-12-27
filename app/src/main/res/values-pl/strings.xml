@@ -144,4 +144,9 @@
     <string name="action_regenerate">Ponów</string>
     <string name="action_continue">Kontynuuj</string>
     <string name="action_edit">Edytuj</string>
+    <string name="seed_label">Ziarno (seed)</string>
+    <string name="seed_random">Losowe</string>
+    <string name="diagnostics_title">Diagnostyka backendu</string>
+    <string name="diagnostics_gpu_supported">Offload GPU (Vulkan): dostępny</string>
+    <string name="diagnostics_gpu_unsupported">Offload GPU (Vulkan): niedostępny w tej wersji</string>
 </resources>
