@@ -1,3 +1,10 @@
+# Add the parent build's make program (ninja from the Android SDK CMake) to PATH
+# so the host sub-build can find it even when it is not on the system PATH.
+if(NOT "@CMAKE_MAKE_PROGRAM@" STREQUAL "")
+    get_filename_component(_zorza_make_dir "@CMAKE_MAKE_PROGRAM@" DIRECTORY)
+    set(ENV{PATH} "${_zorza_make_dir}:$ENV{PATH}")
+endif()
+
 set(CMAKE_BUILD_TYPE Release)
 set(CMAKE_C_FLAGS -O2)
 set(CMAKE_CXX_FLAGS -O2)

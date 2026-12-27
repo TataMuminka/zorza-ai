@@ -9,7 +9,7 @@ internal object LlamaBridge {
 
     external fun nativeVersion(): String
 
-    external fun nativeLoadModel(path: String, nCtx: Int, nThreads: Int, nThreadsBatch: Int): Long
+    external fun nativeLoadModel(path: String, nCtx: Int, nThreads: Int, nThreadsBatch: Int, gpuLayers: Int): Long
 
     external fun nativeFreeModel(handle: Long)
 

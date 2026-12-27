@@ -34,4 +34,5 @@ data class AppSettings(
     val minP: Float = 0.05f,
     val repeatPenalty: Float = 1.1f,
     val seed: Int = -1,
+    val gpuOffload: Boolean = false,
 )

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13 — 2026-12-26
+
+- Backend Vulkan wkompilowany w natywną bibliotekę llama.cpp (offload warstw modelu na GPU).
+- Ustawienia → Generowanie: przełącznik „Akceleracja GPU (Vulkan)” z automatycznym powrotem do CPU, gdy ładowanie na GPU się nie powiedzie.
+- Wersja 1.13, versionCode 23.
+
 ## 1.12 — 2026-12-26
 
 - Parametr „Ziarno (seed)” w Ustawieniach → Generowanie: puste = losowe, liczba = powtarzalne generowanie (przekazywane do samplera llama.cpp).

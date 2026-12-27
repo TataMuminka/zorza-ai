@@ -24,45 +24,67 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
 
     private var loadJob: Job? = null
     private var loadedContextSize: Int = 0
+    private var loadedGpuOffload: Boolean = false
+
+    /** True when the current model is running with GPU offload. */
+    var gpuActive: Boolean = false
+        private set
 
     init {
         runCatching { Log.i("ZorzaEngine", "native llama.cpp " + LlamaEngine.nativeVersion()) }
             .onFailure { Log.e("ZorzaEngine", "native library unavailable", it) }
     }
 
-    fun load(scope: CoroutineScope, path: String?, contextSize: Int = 2048) {
+    fun load(scope: CoroutineScope, path: String?, contextSize: Int = 2048, gpuOffload: Boolean = false) {
         val current = _status.value
         if (path.isNullOrBlank()) {
             if (current is ModelStatus.None && !engine.isLoaded) return
             loadJob?.cancel()
             engine.unload()
             loadedContextSize = 0
+            gpuActive = false
             _status.value = ModelStatus.None
             return
         }
-        // Recomposition/rotation must not reload a model that is already loaded,
-        // and a context-size change does require a reload.
+        // Recomposition/rotation must not reload a model that is already loaded;
+        // context-size or GPU-offload changes require a reload.
         if (current is ModelStatus.Ready && current.path == path && engine.isLoaded &&
-            loadedContextSize == contextSize
+            loadedContextSize == contextSize && loadedGpuOffload == gpuOffload
         ) {
             return
         }
         if (current is ModelStatus.Loading && current.path == path &&
-            loadedContextSize == contextSize && loadJob?.isActive == true
+            loadedContextSize == contextSize && loadedGpuOffload == gpuOffload &&
+            loadJob?.isActive == true
         ) {
             return
         }
         loadJob?.cancel()
         loadedContextSize = contextSize
+        loadedGpuOffload = gpuOffload
         _status.value = ModelStatus.Loading(path)
         loadJob = scope.launch(Dispatchers.IO) {
             val threads = LlamaEngine.defaultThreads()
-            val ok = runCatching {
+            fun tryLoad(layers: Int): Boolean = runCatching {
                 engine.load(
                     path,
-                    EngineConfig(contextSize = contextSize, threads = threads, threadsBatch = threads),
+                    EngineConfig(
+                        contextSize = contextSize,
+                        threads = threads,
+                        threadsBatch = threads,
+                        gpuLayers = layers,
+                    ),
                 )
             }.getOrDefault(false)
+
+            var ok = if (gpuOffload) tryLoad(99) else false
+            gpuActive = ok
+            if (gpuOffload && !ok) {
+                Log.w("ZorzaEngine", "GPU offload failed, falling back to CPU")
+                ok = tryLoad(0)
+            }
+            if (!gpuOffload) ok = tryLoad(0)
+            if (ok) Log.i("ZorzaEngine", "model loaded, gpuActive=$gpuActive")
             _status.value = if (ok) {
                 ModelStatus.Ready(path, engine.modelDesc() ?: "GGUF model")
             } else {

@@ -11,6 +11,8 @@ data class EngineConfig(
     val contextSize: Int = 2048,
     val threads: Int = 4,
     val threadsBatch: Int = 4,
+    /** 0 = CPU only; 99 = offload all layers to GPU (Vulkan). */
+    val gpuLayers: Int = 0,
 )
 
 data class GenerationParams(
@@ -42,6 +44,7 @@ class LlamaEngine {
             config.contextSize,
             config.threads,
             config.threadsBatch,
+            config.gpuLayers,
         )
         handle = loaded
         return loaded != 0L

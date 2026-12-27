@@ -159,12 +159,14 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeVersion(JNIEnv * env, jobject
 extern "C" JNIEXPORT jlong JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeLoadModel(
         JNIEnv * env, jobject /*thiz*/, jstring jpath,
-        jint n_ctx, jint n_threads, jint n_threads_batch) {
+        jint n_ctx, jint n_threads, jint n_threads_batch, jint n_gpu_layers) {
     ensure_backend();
     const std::string path = jstring_to_string(env, jpath);
 
     llama_model_params mparams = llama_model_default_params();
-    mparams.n_gpu_layers = 0;
+    mparams.n_gpu_layers = n_gpu_layers;
+    LOGI("loading model with n_gpu_layers=%d, gpu_offload_supported=%d",
+         n_gpu_layers, llama_supports_gpu_offload() ? 1 : 0);
 
     llama_model * model = llama_model_load_from_file(path.c_str(), mparams);
     if (model == nullptr) {
@@ -180,6 +182,7 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeLoadModel(
     cparams.n_ubatch = 128;
     cparams.n_threads = n_threads;
     cparams.n_threads_batch = n_threads_batch;
+    cparams.offload_kqv = n_gpu_layers != 0;
     cparams.abort_callback = session_abort_callback;
     cparams.abort_callback_data = session;
 

@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(zorza_llama C CXX)
 
+# Make the SDK's ninja (CMAKE_MAKE_PROGRAM) visible on PATH for the
+# ExternalProject host sub-build of vulkan-shaders-gen.
+if(CMAKE_MAKE_PROGRAM)
+    get_filename_component(_zorza_make_dir "${CMAKE_MAKE_PROGRAM}" DIRECTORY)
+    set(ENV{PATH} "${_zorza_make_dir}:$ENV{PATH}")
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -19,6 +26,13 @@ set(LLAMA_ALL_WARNINGS   OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP          OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE       OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS    OFF CACHE BOOL "" FORCE)
+
+# Vulkan offload is shipped only in the arm64-v8a library (phones); the
+# x86_64 emulator build stays CPU-only to keep the APK smaller.
+if(ANDROID AND NOT CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+    set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+    message(STATUS "Vulkan backend disabled for ABI ${CMAKE_ANDROID_ARCH_ABI}")
+endif()
 
 set(LLAMA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/llama.cpp)
 add_subdirectory(${LLAMA_DIR} ${CMAKE_CURRENT_BINARY_DIR}/llama.cpp EXCLUDE_FROM_ALL)

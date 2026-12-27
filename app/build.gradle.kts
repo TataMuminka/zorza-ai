@@ -8,6 +8,16 @@ plugins {
 val appVersionName = providers.gradleProperty("zorza.versionName").getOrElse("0.1")
 val appVersionCode = providers.gradleProperty("zorza.versionCode").getOrElse("1").toInt()
 
+// Vulkan backend for llama.cpp (GPU offload). Needs glslc + SPIRV-Headers on the host;
+// when they are missing the build falls back to CPU-only.
+val vulkanGlslc = providers.gradleProperty("zorza.vulkanGlslc")
+    .getOrElse("${System.getProperty("user.home")}/opt/vulkan-deps/glslc")
+val spirvHeadersDir = providers.gradleProperty("zorza.spirvHeadersDir")
+    .getOrElse("${System.getProperty("user.home")}/opt/vulkan-deps/prefix/share/cmake/SPIRV-Headers")
+val vulkanHeadersDir = providers.gradleProperty("zorza.vulkanHeadersDir")
+    .getOrElse("${System.getProperty("user.home")}/opt/vulkan-deps/Vulkan-Headers-vulkan-sdk-1.4.370.0/include")
+val vulkanEnabled = File(vulkanGlslc).exists() && File(spirvHeadersDir).exists() && File(vulkanHeadersDir + "/vulkan/vulkan.hpp").exists()
+
 android {
     namespace = "pl.tatamuminka.zorza"
     compileSdk = 37
@@ -26,6 +36,14 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_shared")
+                if (vulkanEnabled) {
+                    arguments += listOf(
+                        "-DGGML_VULKAN=ON",
+                        "-DVulkan_GLSLC_EXECUTABLE=$vulkanGlslc",
+                        "-DSPIRV-Headers_DIR=$spirvHeadersDir",
+                        "-DVulkan_INCLUDE_DIR=$vulkanHeadersDir",
+                    )
+                }
             }
         }
     }

@@ -118,6 +118,7 @@ fun SettingsScreen(
     onMinP: (Float) -> Unit,
     onRepeatPenalty: (Float) -> Unit,
     onSeed: (Int) -> Unit,
+    onGpuOffload: (Boolean) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -197,6 +198,7 @@ fun SettingsScreen(
                     onMinP = onMinP,
                     onRepeatPenalty = onRepeatPenalty,
                     onSeed = onSeed,
+                    onGpuOffload = onGpuOffload,
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_language)) {
@@ -615,6 +617,7 @@ private fun GenerationContent(
     onMinP: (Float) -> Unit,
     onRepeatPenalty: (Float) -> Unit,
     onSeed: (Int) -> Unit,
+    onGpuOffload: (Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var localContext by remember(settings.contextSize) { mutableStateOf(settings.contextSize.toFloat()) }
@@ -726,6 +729,18 @@ private fun GenerationContent(
         onChange = onRepeatPenalty,
     )
     SeedRow(seed = settings.seed, onSeed = onSeed)
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.gpu_offload_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(R.string.gpu_offload_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = settings.gpuOffload, onCheckedChange = onGpuOffload)
+    }
     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
     BackendDiagnostics()
 }

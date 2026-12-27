@@ -48,6 +48,7 @@ class SettingsRepository(context: Context) {
                 minP = (prefs[Keys.MIN_P] ?: 0.05f).coerceIn(0f, 0.5f),
                 repeatPenalty = (prefs[Keys.REPEAT_PENALTY] ?: 1.1f).coerceIn(1f, 1.5f),
                 seed = prefs[Keys.SEED] ?: -1,
+                gpuOffload = prefs[Keys.GPU_OFFLOAD] ?: false,
             )
         }
 
@@ -81,6 +82,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setSeed(value: Int) = store.edit { it[Keys.SEED] = value }
 
+    suspend fun setGpuOffload(value: Boolean) = store.edit { it[Keys.GPU_OFFLOAD] = value }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -102,5 +105,6 @@ class SettingsRepository(context: Context) {
         val MIN_P = floatPreferencesKey("min_p")
         val REPEAT_PENALTY = floatPreferencesKey("repeat_penalty")
         val SEED = intPreferencesKey("seed")
+        val GPU_OFFLOAD = booleanPreferencesKey("gpu_offload")
     }
 }

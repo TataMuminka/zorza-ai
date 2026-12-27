@@ -152,4 +152,6 @@
     <string name="diagnostics_title">Backend diagnostics</string>
     <string name="diagnostics_gpu_supported">GPU offload (Vulkan): available</string>
     <string name="diagnostics_gpu_unsupported">GPU offload (Vulkan): not available in this build</string>
+    <string name="gpu_offload_title">GPU acceleration (Vulkan)</string>
+    <string name="gpu_offload_sub">Offloads the model to the GPU; falls back to CPU on failure</string>
 </resources>

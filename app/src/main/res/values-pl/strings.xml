@@ -149,4 +149,6 @@
     <string name="diagnostics_title">Diagnostyka backendu</string>
     <string name="diagnostics_gpu_supported">Offload GPU (Vulkan): dostępny</string>
     <string name="diagnostics_gpu_unsupported">Offload GPU (Vulkan): niedostępny w tej wersji</string>
+    <string name="gpu_offload_title">Akceleracja GPU (Vulkan)</string>
+    <string name="gpu_offload_sub">Offload modelu na GPU; przy błędzie automatyczny powrót do CPU</string>
 </resources>

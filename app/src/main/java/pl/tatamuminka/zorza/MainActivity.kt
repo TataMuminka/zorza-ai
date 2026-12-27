@@ -52,8 +52,8 @@ class MainActivity : ComponentActivity() {
             val screen = Screen.valueOf(screenName)
 
             val activeModelPath = session.conversationModelPath ?: settings.modelPath
-            LaunchedEffect(activeModelPath, settings.contextSize) {
-                controller.load(scope, activeModelPath, settings.contextSize)
+            LaunchedEffect(activeModelPath, settings.contextSize, settings.gpuOffload) {
+                controller.load(scope, activeModelPath, settings.contextSize, settings.gpuOffload)
             }
 
             ZorzaTheme(settings) {
@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
                                 onMinP = { value -> scope.launch { repository.setMinP(value) } },
                                 onRepeatPenalty = { value -> scope.launch { repository.setRepeatPenalty(value) } },
                                 onSeed = { value -> scope.launch { repository.setSeed(value) } },
+                                onGpuOffload = { value -> scope.launch { repository.setGpuOffload(value) } },
                             )
 
                             Screen.MODELS -> ModelManagerScreen(
