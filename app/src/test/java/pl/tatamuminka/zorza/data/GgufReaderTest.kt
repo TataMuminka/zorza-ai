@@ -77,4 +77,22 @@ class GgufReaderTest {
         file.writeText("not a model")
         assertNull(GgufReader.read(file))
     }
+
+    @Test
+    fun hugeArrayCountIsRejected() {
+        // Metadata with an array claiming an absurd number of elements must be
+        // rejected quickly instead of looping over gigabytes.
+        val out = ByteArrayOutputStream()
+        fun int(v: Int) = out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array())
+        fun long(v: Long) = out.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(v).array())
+        fun str(s: String) { long(s.toByteArray().size.toLong()); out.write(s.toByteArray()) }
+        int(0x46554747); int(3); long(0); long(1)
+        str("tokenizer.tokens")
+        int(9)            // array
+        int(8)            // of strings
+        long(1_000_000_000_000L)
+        val file = File(tempFolder.root, "huge.gguf")
+        file.writeBytes(out.toByteArray())
+        assertNull(GgufReader.read(file))
+    }
 }

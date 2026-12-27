@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16 — 2026-12-26
+
+- Naprawa ANR przy starcie: skanowanie modeli (odczyt nagłówków GGUF) nie odbywa się już na wątku głównym — ModelManager skanuje modele w tle.
+- GgufReader z limitami: maks. 512 wpisów metadanych, budżet pomijanych elementów i bezpieczne pomijanie stringów — ogromne tablice (np. tokenizer 256k) nie blokują już parsera.
+- Wersja 1.16, versionCode 26.
+
 ## 1.15 — 2026-12-26
 
 - GPU offload (Vulkan) zablokowany automatycznie na GPU PowerVR/Imagination (Pixel/Tensor): sterownik zwraca błędne wyniki i powoduje lagi — przełącznik jest wyszarzony z wyjaśnieniem, silnik zawsze używa CPU.

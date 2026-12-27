@@ -152,8 +152,13 @@ class ModelManager(private val appContext: Context) {
     private val modelsDir: File
         get() = File(appContext.filesDir, "models").apply { mkdirs() }
 
-    private val _installed = MutableStateFlow(scanModels())
+    private val _installed = MutableStateFlow<List<InstalledModel>>(emptyList())
     val installed: StateFlow<List<InstalledModel>> = _installed.asStateFlow()
+
+    init {
+        // Scanning model metadata is disk I/O: never do it on the main thread.
+        refresh()
+    }
 
     private val _downloads = MutableStateFlow<Map<String, DownloadStatus>>(emptyMap())
     val downloads: StateFlow<Map<String, DownloadStatus>> = _downloads.asStateFlow()

@@ -25,7 +25,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.data.AppDatabase
 import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.DiagLog
@@ -83,7 +85,10 @@ class MainActivity : ComponentActivity() {
 
             val activeModelPath = session.conversationModelPath ?: settings.modelPath
             LaunchedEffect(activeModelPath, settings.contextSize, settings.gpuOffload) {
-                controller.load(scope, activeModelPath, settings.contextSize, settings.gpuOffload)
+                // GPU capability probing touches native backends; keep it off the main thread.
+                withContext(Dispatchers.IO) {
+                    controller.load(scope, activeModelPath, settings.contextSize, settings.gpuOffload)
+                }
             }
 
             ZorzaTheme(settings) {

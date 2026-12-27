@@ -20,7 +20,8 @@ object GgufReader {
 
     private const val MAGIC = 0x46554747 // "GGUF" as little-endian int
     private const val MAX_STRING = 1 shl 20
-    private const val MAX_KV = 8192
+    private const val MAX_KV = 512
+    private const val MAX_SKIP_BUDGET = 4_000_000L
 
     private val FILE_TYPE = mapOf(
         0 to "F32", 1 to "F16", 2 to "Q4_0", 3 to "Q4_1", 7 to "Q8_0", 8 to "Q5_0", 9 to "Q5_1",
@@ -47,6 +48,7 @@ object GgufReader {
             var contextLength: Int? = null
             var fileType: Int? = null
 
+            val budget = longArrayOf(MAX_SKIP_BUDGET)
             var i = 0L
             while (i < kvCount) {
                 val key = input.readString() ?: return null
@@ -56,7 +58,7 @@ object GgufReader {
                     key == "general.name" && type == 8 -> name = input.readString()
                     key == "general.file_type" && (type == 4 || type == 5) -> fileType = input.readIntLe()
                     key.endsWith(".context_length") && (type == 4 || type == 5) -> contextLength = input.readIntLe()
-                    else -> input.skipValue(type) ?: return null
+                    else -> input.skipValue(type, budget) ?: return null
                 }
                 i++
             }
@@ -90,22 +92,23 @@ object GgufReader {
         return String(bytes, Charsets.UTF_8)
     }
 
-    /** Skips a metadata value; returns false on malformed data. */
-    private fun DataInputStream.skipValue(type: Int): Boolean? {
+    /** Skips a metadata value; returns null on malformed data or when the budget is exhausted. */
+    private fun DataInputStream.skipValue(type: Int, budget: LongArray): Boolean? {
         when (type) {
             0, 1, 7 -> readUnsignedByte()            // u8, i8, bool
             2, 3 -> skipFully(2)                      // u16, i16
             4, 5, 6 -> skipFully(4)                   // u32, i32, f32
             10, 11, 12 -> skipFully(8)                // u64, i64, f64
-            8 -> { if (readString() == null) return null }
+            8 -> return skipString()
             9 -> {                                    // array
                 val elementType = readIntLe()
                 val count = readLongLe()
-                if (count < 0) return null
+                if (count < 0 || count > budget[0]) return null
+                budget[0] -= count
                 if (elementType == 8) {
                     var i = 0L
                     while (i < count) {
-                        if (readString() == null) return null
+                        if (skipString() == null) return null
                         i++
                     }
                 } else {
@@ -115,6 +118,14 @@ object GgufReader {
             }
             else -> return null
         }
+        return true
+    }
+
+    /** Skips a length-prefixed string without allocating its content. */
+    private fun DataInputStream.skipString(): Boolean? {
+        val len = readLongLe()
+        if (len < 0 || len > MAX_STRING) return null
+        skipFully(len)
         return true
     }
 
