@@ -39,6 +39,7 @@ android {
                 if (vulkanEnabled) {
                     arguments += listOf(
                         "-DGGML_VULKAN=ON",
+                        "-DGGML_VULKAN_SAFE_SHADERS=ON",
                         "-DVulkan_GLSLC_EXECUTABLE=$vulkanGlslc",
                         "-DSPIRV-Headers_DIR=$spirvHeadersDir",
                         "-DVulkan_INCLUDE_DIR=$vulkanHeadersDir",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14 — 2026-12-26
+
+- Naprawa awarii na GPU PowerVR (Pixel 10 Pro): shadery Vulkan budowane teraz w trybie bazowym (bez coopmat/bf16/fp8/integer-dot) — sterownik odrzucał pipeline'y z tymi rozszerzeniami.
+- Wyjątki C++ z natywnego kodu (np. błąd tworzenia pipeline'u Vulkan) są przechwytywane w JNI zamiast wywoływać SIGABRT; przy błędzie GPU silnik automatycznie przełącza się na CPU i pokazuje komunikat.
+- Mniejszy APK (mniej wariantów shaderów Vulkan).
+- Wersja 1.14, versionCode 24.
+
 ## 1.13 — 2026-12-26
 
 - Backend Vulkan wkompilowany w natywną bibliotekę llama.cpp (offload warstw modelu na GPU).

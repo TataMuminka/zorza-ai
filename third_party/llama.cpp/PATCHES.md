@@ -21,3 +21,11 @@ We vendor a subset of the upstream llama.cpp sources and keep local changes mini
   go through the dynamic dispatcher (`VULKAN_HPP_DEFAULT_DISPATCHER`) instead of
   a direct symbol, because the NDK's API 26 `libvulkan.so` stub (minSdk 26) does
   not export Vulkan 1.1 entry points.
+
+## Baseline-only Vulkan shaders option
+
+- `ggml/src/ggml-vulkan/CMakeLists.txt`: new cache option `GGML_VULKAN_SAFE_SHADERS`
+  (default OFF). When ON, the glslc extension probes (cooperative matrix,
+  bfloat16, float8, integer dot product) are skipped and only baseline shaders
+  are built — the PowerVR Vulkan driver (Pixel/Tensor) fails
+  `vkCreateComputePipelines` with these extensions and the APK gets much smaller.

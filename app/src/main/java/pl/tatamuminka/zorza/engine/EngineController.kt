@@ -35,7 +35,18 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
             .onFailure { Log.e("ZorzaEngine", "native library unavailable", it) }
     }
 
-    fun load(scope: CoroutineScope, path: String?, contextSize: Int = 2048, gpuOffload: Boolean = false) {
+    /** Called when a GPU generation fails: reloads the model on the CPU. */
+    fun fallbackToCpu(scope: CoroutineScope) {
+        val current = _status.value
+        val path = (current as? ModelStatus.Ready)?.path ?: return
+        if (!gpuActive) return
+        gpuActive = false
+        loadedGpuOffload = false
+        Log.w("ZorzaEngine", "falling back to CPU after GPU failure")
+        load(scope, path, loadedContextSize, gpuOffload = false, force = true)
+    }
+
+    fun load(scope: CoroutineScope, path: String?, contextSize: Int = 2048, gpuOffload: Boolean = false, force: Boolean = false) {
         val current = _status.value
         if (path.isNullOrBlank()) {
             if (current is ModelStatus.None && !engine.isLoaded) return
@@ -48,12 +59,12 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         }
         // Recomposition/rotation must not reload a model that is already loaded;
         // context-size or GPU-offload changes require a reload.
-        if (current is ModelStatus.Ready && current.path == path && engine.isLoaded &&
+        if (!force && current is ModelStatus.Ready && current.path == path && engine.isLoaded &&
             loadedContextSize == contextSize && loadedGpuOffload == gpuOffload
         ) {
             return
         }
-        if (current is ModelStatus.Loading && current.path == path &&
+        if (!force && current is ModelStatus.Loading && current.path == path &&
             loadedContextSize == contextSize && loadedGpuOffload == gpuOffload &&
             loadJob?.isActive == true
         ) {

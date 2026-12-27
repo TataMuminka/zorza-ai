@@ -154,4 +154,5 @@
     <string name="diagnostics_gpu_unsupported">GPU offload (Vulkan): not available in this build</string>
     <string name="gpu_offload_title">GPU acceleration (Vulkan)</string>
     <string name="gpu_offload_sub">Offloads the model to the GPU; falls back to CPU on failure</string>
+    <string name="gpu_fallback_error">GPU acceleration failed — switched back to CPU. Tap Regenerate to try again.</string>
 </resources>

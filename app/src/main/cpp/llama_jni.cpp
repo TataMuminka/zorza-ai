@@ -156,8 +156,7 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeVersion(JNIEnv * env, jobject
     return env->NewStringUTF(llama_version());
 }
 
-extern "C" JNIEXPORT jlong JNICALL
-Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeLoadModel(
+static jlong zorza_load_model_impl(
         JNIEnv * env, jobject /*thiz*/, jstring jpath,
         jint n_ctx, jint n_threads, jint n_threads_batch, jint n_gpu_layers) {
     ensure_backend();
@@ -274,8 +273,7 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeFormatChat(
     return env->NewStringUTF(out.c_str());
 }
 
-extern "C" JNIEXPORT jboolean JNICALL
-Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGeneration(
+static jboolean zorza_start_generation_impl(
         JNIEnv * env, jobject /*thiz*/, jlong handle, jstring jprompt,
         jint max_tokens, jfloat temperature, jint top_k, jfloat top_p, jfloat min_p, jfloat repeat_penalty,
         jint seed) {
@@ -355,8 +353,7 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGeneration(
     return JNI_TRUE;
 }
 
-extern "C" JNIEXPORT jstring JNICALL
-Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeNextToken(JNIEnv * env, jobject /*thiz*/, jlong handle) {
+static jstring zorza_next_token_impl(JNIEnv * env, jobject /*thiz*/, jlong handle) {
     Session * s = session_from(handle);
     if (s == nullptr) return nullptr;
 
@@ -441,4 +438,68 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeSystemInfo(JNIEnv * env, jobj
 extern "C" JNIEXPORT jboolean JNICALL
 Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeSupportsGpuOffload(JNIEnv * /*env*/, jobject /*thiz*/) {
     return llama_supports_gpu_offload() ? JNI_TRUE : JNI_FALSE;
+}
+
+// --- exception-safe JNI entry points -------------------------------------
+// llama.cpp (Vulkan backend) may throw C++ exceptions from inside compute
+// (e.g. vk::Device::createComputePipeline failures on some mobile GPUs).
+// Convert them into regular error returns instead of aborting the process.
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeLoadModel(
+        JNIEnv * env, jobject thiz, jstring jpath,
+        jint n_ctx, jint n_threads, jint n_threads_batch, jint n_gpu_layers) {
+    try {
+        return zorza_load_model_impl(env, thiz, jpath, n_ctx, n_threads, n_threads_batch, n_gpu_layers);
+    } catch (const std::exception & e) {
+        LOGE("load model exception: %s", e.what());
+        return 0;
+    } catch (...) {
+        LOGE("load model unknown exception");
+        return 0;
+    }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGeneration(
+        JNIEnv * env, jobject thiz, jlong handle, jstring jprompt,
+        jint max_tokens, jfloat temperature, jint top_k, jfloat top_p, jfloat min_p, jfloat repeat_penalty,
+        jint seed) {
+    try {
+        return zorza_start_generation_impl(env, thiz, handle, jprompt, max_tokens, temperature,
+                                           top_k, top_p, min_p, repeat_penalty, seed);
+    } catch (const std::exception & e) {
+        LOGE("start generation exception: %s", e.what());
+        Session * s = session_from(handle);
+        if (s != nullptr) s->generating = false;
+        return JNI_FALSE;
+    } catch (...) {
+        LOGE("start generation unknown exception");
+        Session * s = session_from(handle);
+        if (s != nullptr) s->generating = false;
+        return JNI_FALSE;
+    }
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeNextToken(JNIEnv * env, jobject thiz, jlong handle) {
+    try {
+        return zorza_next_token_impl(env, thiz, handle);
+    } catch (const std::exception & e) {
+        LOGE("next token exception: %s", e.what());
+        Session * s = session_from(handle);
+        if (s != nullptr) {
+            s->generating = false;
+            s->finish_reason = 2;
+        }
+        return nullptr;
+    } catch (...) {
+        LOGE("next token unknown exception");
+        Session * s = session_from(handle);
+        if (s != nullptr) {
+            s->generating = false;
+            s->finish_reason = 2;
+        }
+        return nullptr;
+    }
 }

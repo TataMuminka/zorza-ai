@@ -390,7 +390,12 @@ class ChatSession(
             throw cancelled
         } catch (error: Throwable) {
             assistant.phase = AssistantPhase.Done
-            assistant.error = error.message ?: "Error"
+            if (controller.gpuActive) {
+                controller.fallbackToCpu(scope)
+                assistant.error = appContext.getString(R.string.gpu_fallback_error)
+            } else {
+                assistant.error = error.message ?: "Error"
+            }
         } finally {
             streaming = false
         }
