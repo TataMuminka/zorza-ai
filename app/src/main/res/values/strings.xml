@@ -146,4 +146,5 @@
     <string name="param_repeat">Repeat penalty</string>
     <string name="action_regenerate">Regenerate</string>
     <string name="action_continue">Continue</string>
+    <string name="action_edit">Edit</string>
 </resources>

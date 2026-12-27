@@ -34,6 +34,7 @@ struct Session {
     std::atomic<bool> stop{false};
     std::atomic<bool> abort{false};
     std::string pending_bytes;
+    std::vector<llama_token> cached_tokens;
     std::mutex mutex;
 };
 
@@ -311,14 +312,32 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGeneration(
         LOGI("prompt truncated to %d tokens", n);
     }
 
-    LOGI("generation start: prompt_tokens=%d, max_tokens=%d, n_ctx=%d", n, max_tokens, s->n_ctx);
+    // Reuse the KV cache from the previous turn when prompt prefixes match.
+    int reuse = 0;
+    if (!s->cached_tokens.empty()) {
+        const int max_common = std::min(static_cast<int>(s->cached_tokens.size()), n);
+        while (reuse < max_common && s->cached_tokens[reuse] == tokens[reuse]) reuse++;
+        if (reuse == n) reuse = n - 1; // always leave the last token to decode (need fresh logits)
+        if (reuse < 8) reuse = 0;
+    }
 
-    llama_memory_clear(llama_get_memory(s->ctx), true);
     int pos = 0;
-    if (!decode_tokens(s, tokens.data(), n, pos, /*want_logits*/ true)) {
-        LOGE("prompt decode failed (tokens=%d, n_ctx=%d)", n, s->n_ctx);
+    if (reuse > 0 && llama_memory_seq_rm(llama_get_memory(s->ctx), 0, reuse, -1)) {
+        pos = reuse;
+        LOGI("generation start: prompt_tokens=%d, reuse=%d, max_tokens=%d, n_ctx=%d",
+             n, reuse, max_tokens, s->n_ctx);
+    } else {
+        reuse = 0;
+        llama_memory_clear(llama_get_memory(s->ctx), true);
+        LOGI("generation start: prompt_tokens=%d, reuse=0, max_tokens=%d, n_ctx=%d",
+             n, max_tokens, s->n_ctx);
+    }
+    if (!decode_tokens(s, tokens.data() + reuse, n - reuse, pos, /*want_logits*/ true)) {
+        LOGE("prompt decode failed (tokens=%d, reused=%d, n_ctx=%d)", n, reuse, s->n_ctx);
+        s->cached_tokens.clear();
         return JNI_FALSE;
     }
+    s->cached_tokens.assign(tokens.begin(), tokens.end());
     s->n_past = pos;
 
     s->sampler = build_sampler(s, temperature, top_k, top_p, min_p, repeat_penalty);
@@ -369,7 +388,10 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeNextToken(JNIEnv * env, jobje
 
         int pos = s->n_past;
         if (!decode_tokens(s, &token, 1, pos, /*want_logits*/ true)) {
-            LOGE("decode failed: generated=%d, n_past=%d, n_ctx=%d", s->generated, s->n_past, s->n_ctx);
+            const bool aborted = s->stop.load() || s->abort.load();
+            LOGE("decode failed: generated=%d, n_past=%d, n_ctx=%d%s",
+                 s->generated, s->n_past, s->n_ctx, aborted ? " (aborted)" : "");
+            if (!aborted) s->cached_tokens.clear();
             s->finish_reason = 2;
             s->generating = false;
             return nullptr;

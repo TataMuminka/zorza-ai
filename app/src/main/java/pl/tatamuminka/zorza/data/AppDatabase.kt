@@ -77,6 +77,12 @@ interface ChatDao {
     @Query("DELETE FROM messages WHERE id = :id")
     suspend fun deleteMessage(id: Long)
 
+    @Query("DELETE FROM messages WHERE conversationId = :conversationId AND id > :messageId")
+    suspend fun deleteMessagesAfter(conversationId: Long, messageId: Long)
+
+    @Query("UPDATE messages SET text = :text WHERE id = :id")
+    suspend fun setMessageText(id: Long, text: String)
+
     @Query("UPDATE conversations SET title = :title WHERE id = :id")
     suspend fun rename(id: Long, title: String)
 

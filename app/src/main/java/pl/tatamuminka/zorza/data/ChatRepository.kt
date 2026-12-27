@@ -58,6 +58,11 @@ class ChatRepository(private val dao: ChatDao) {
 
     suspend fun deleteMessage(messageId: Long) = dao.deleteMessage(messageId)
 
+    suspend fun deleteMessagesAfter(conversationId: Long, messageId: Long) =
+        dao.deleteMessagesAfter(conversationId, messageId)
+
+    suspend fun setMessageText(messageId: Long, text: String) = dao.setMessageText(messageId, text)
+
     suspend fun rename(conversationId: Long, title: String) =
         dao.rename(conversationId, title.trim().ifBlank { "…" })
 

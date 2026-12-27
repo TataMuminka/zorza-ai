@@ -143,4 +143,5 @@
     <string name="param_repeat">Kara powtórzeń</string>
     <string name="action_regenerate">Ponów</string>
     <string name="action_continue">Kontynuuj</string>
+    <string name="action_edit">Edytuj</string>
 </resources>

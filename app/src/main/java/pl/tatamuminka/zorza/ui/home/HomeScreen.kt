@@ -57,6 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -151,6 +152,7 @@ fun HomeScreen(
     var renameTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     var promptTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<ConversationEntity?>(null) }
+    var editTarget by remember { mutableStateOf<UiMessage.User?>(null) }
     var exportTargetId by remember { mutableStateOf<Long?>(null) }
 
     SideEffect {
@@ -264,7 +266,13 @@ fun HomeScreen(
                         ) {
                             items(items = session.messages, key = { it.id }) { message ->
                                 when (message) {
-                                    is UiMessage.User -> UserBubble(message.text, settings.reduceMotion)
+                                    is UiMessage.User -> UserBubble(
+                                        text = message.text,
+                                        reduceMotion = settings.reduceMotion,
+                                        showEdit = !session.streaming &&
+                                            message.id == session.messages.lastOrNull { it is UiMessage.User }?.id,
+                                        onEdit = { editTarget = message },
+                                    )
                                     is UiMessage.Assistant -> AssistantBlock(
                                         msg = message,
                                         settings = settings,
@@ -346,6 +354,13 @@ fun HomeScreen(
                 showModelPicker = false
                 onOpenSettings()
             },
+        )
+    }
+    editTarget?.let { target ->
+        EditMessageDialog(
+            initialText = target.text,
+            onDismiss = { editTarget = null },
+            onConfirm = { newText -> session.editUserMessage(target.id, newText) },
         )
     }
     deleteTarget?.let { target ->
@@ -542,16 +557,27 @@ private fun Modifier.enterFromBottom(reduceMotion: Boolean): Modifier {
 }
 
 @Composable
-private fun UserBubble(text: String, reduceMotion: Boolean) {
+private fun UserBubble(
+    text: String,
+    reduceMotion: Boolean,
+    showEdit: Boolean,
+    onEdit: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
-    Box(
+    Row(
         Modifier.fillMaxWidth().enterFromBottom(reduceMotion),
-        contentAlignment = Alignment.CenterEnd,
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.Bottom,
     ) {
+        if (showEdit) {
+            TextButton(onClick = onEdit) {
+                Text(stringResource(R.string.action_edit), style = MaterialTheme.typography.labelSmall)
+            }
+        }
         Text(
             text = text,
             modifier = Modifier
-                .padding(start = 40.dp)
+                .padding(start = 24.dp)
                 .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 6.dp, bottomStart = 18.dp))
                 .background(scheme.primary)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -559,6 +585,34 @@ private fun UserBubble(text: String, reduceMotion: Boolean) {
             style = MaterialTheme.typography.bodyLarge,
         )
     }
+}
+
+@Composable
+private fun EditMessageDialog(
+    initialText: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf(initialText) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.action_edit)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                maxLines = 6,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(text); onDismiss() }) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable

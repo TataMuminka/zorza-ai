@@ -37,7 +37,7 @@ enum class AssistantPhase { Thinking, Answering, Done }
 sealed interface UiMessage {
     val id: Long
 
-    data class User(override val id: Long, val text: String) : UiMessage
+    class User(override val id: Long, val text: String, var dbMessageId: Long? = null) : UiMessage
 
     class Assistant(override val id: Long) : UiMessage {
         var phase by mutableStateOf(AssistantPhase.Thinking)
@@ -52,7 +52,7 @@ sealed interface UiMessage {
 
 internal fun MessageEntity.toUiMessage(id: Long): UiMessage =
     if (role == "user") {
-        UiMessage.User(id, text)
+        UiMessage.User(id, text, this@toUiMessage.id)
     } else {
         UiMessage.Assistant(id).apply {
             phase = AssistantPhase.Done
@@ -191,7 +191,8 @@ class ChatSession(
         val follow = isAtBottomProvider()
         input = ""
         streaming = true
-        messages.add(UiMessage.User(nextId++, trimmed))
+        val userMessage = UiMessage.User(nextId++, trimmed)
+        messages.add(userMessage)
         val assistant = UiMessage.Assistant(nextId++)
         messages.add(assistant)
 
@@ -210,7 +211,7 @@ class ChatSession(
             }
             var assistantRowId: Long? = null
             if (!wasTemporary && convId != null) {
-                chatRepository.addMessage(convId, "user", trimmed)
+                userMessage.dbMessageId = chatRepository.addMessage(convId, "user", trimmed)
                 // Insert the assistant row up front so a partial answer survives
                 // an app kill in the middle of streaming.
                 assistantRowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
@@ -235,6 +236,37 @@ class ChatSession(
                 if (!wasTemporary) runCatching { chatRepository.deleteMessage(rowId) }
             }
             messages.removeAt(index)
+            val assistant = UiMessage.Assistant(nextId++)
+            messages.add(assistant)
+            var rowId: Long? = null
+            if (!wasTemporary && convId != null) {
+                rowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
+                assistant.dbMessageId = rowId
+            }
+            val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
+            val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+            streaming = true
+            runReply(assistant, wasTemporary, convId, rowId, prompt, rawPrefix = "")
+        }
+    }
+
+    /** Edits a user message and regenerates everything after it. */
+    fun editUserMessage(userId: Long, newText: String) {
+        val trimmed = newText.trim()
+        if (trimmed.isEmpty() || streaming) return
+        val index = messages.indexOfFirst { it.id == userId }
+        if (index < 0) return
+        val message = messages[index] as? UiMessage.User ?: return
+        val wasTemporary = temporary
+        val convId = if (wasTemporary) null else currentConversation?.id
+        replyJob = scope.launch {
+            while (messages.size > index + 1) messages.removeAt(messages.size - 1)
+            messages[index] = UiMessage.User(userId, trimmed, message.dbMessageId)
+            val userRowId = message.dbMessageId
+            if (!wasTemporary && convId != null && userRowId != null) {
+                chatRepository.setMessageText(userRowId, trimmed)
+                chatRepository.deleteMessagesAfter(convId, userRowId)
+            }
             val assistant = UiMessage.Assistant(nextId++)
             messages.add(assistant)
             var rowId: Long? = null

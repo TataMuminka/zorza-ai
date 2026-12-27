@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11 — 2026-12-26
+
+- Ponowne użycie KV cache między turami: przy kolejnej wiadomości silnik przetwarza tylko nową część promptu (wspólny prefiks zostaje w pamięci), co przyspiesza wieloturowe rozmowy.
+- Edycja wiadomości użytkownika (przycisk „Edytuj” pod ostatnią wiadomością): zmiana treści usuwa dalszą historię i generuje odpowiedź od nowa.
+- Wersja 1.11, versionCode 21.
+
 ## 1.10 — 2026-12-26
 
 - Etap 3 (część 1): parametry próbkowania w Ustawieniach → Generowanie — temperatura, Top-P, Top-K, Min-P, kara powtórzeń + presety (Zbalansowany, Precyzyjny, Kreatywny); Min-P przekazane do llama.cpp.
