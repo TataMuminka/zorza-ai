@@ -361,6 +361,11 @@ class ChatSession(
             ).collect { piece ->
                 if (firstPiece) {
                     assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f
+                    DiagLog.add(
+                        "first token after " + String.format(
+                            java.util.Locale.US, "%.2f", assistant.thinkSecs.toDouble()
+                        ) + " s"
+                    )
                     assistant.phase = AssistantPhase.Answering
                     contextUse = refreshContextUsage()
                     firstPiece = false

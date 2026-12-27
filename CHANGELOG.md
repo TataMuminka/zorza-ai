@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.17 — 2026-12-26
+
+- Tryb CPU-only nie dotyka już GPU w ogóle: model jest ograniczany do urządzenia CPU, a `op_offload`/`offload_kqv` są wyłączone przy 0 warstwach GPU. Wcześniej ggml mógł offloadować operacje hosta na Vulkan (PowerVR), co zawieszało generowanie na Pixelu.
+- Wersja 1.17, versionCode 27.
+
 ## 1.16 — 2026-12-26
 
 - Naprawa ANR przy starcie: skanowanie modeli (odczyt nagłówków GGUF) nie odbywa się już na wątku głównym — ModelManager skanuje modele w tle.

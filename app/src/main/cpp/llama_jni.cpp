@@ -168,6 +168,19 @@ static jlong zorza_load_model_impl(
     LOGI("loading model with n_gpu_layers=%d, gpu_offload_supported=%d",
          n_gpu_layers, llama_supports_gpu_offload() ? 1 : 0);
 
+    // CPU-only mode must not touch the GPU at all: restrict the model to the
+    // CPU backend device (otherwise ggml's scheduler may still offload host
+    // operations to a possibly broken mobile GPU driver, e.g. PowerVR/Vulkan).
+    ggml_backend_dev_t cpu_devices[2] = { nullptr, nullptr };
+    if (n_gpu_layers == 0) {
+        ggml_backend_dev_t cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+        if (cpu_dev != nullptr) {
+            cpu_devices[0] = cpu_dev;
+            mparams.devices = cpu_devices;
+            LOGI("CPU-only mode: model devices restricted to CPU backend");
+        }
+    }
+
     llama_model * model = llama_model_load_from_file(path.c_str(), mparams);
     if (model == nullptr) {
         LOGE("failed to load model: %s", path.c_str());
@@ -183,6 +196,7 @@ static jlong zorza_load_model_impl(
     cparams.n_threads = n_threads;
     cparams.n_threads_batch = n_threads_batch;
     cparams.offload_kqv = n_gpu_layers != 0;
+    cparams.op_offload = n_gpu_layers != 0;
     cparams.abort_callback = session_abort_callback;
     cparams.abort_callback_data = session;
 
