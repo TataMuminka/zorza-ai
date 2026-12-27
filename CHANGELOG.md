@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.20 — 2026-12-26
+
+- Auto-wątki ograniczone do maks. 4 (pomiary na Pixel 10 Pro: 4 wątki = 112 tok/s, 5 = 98 tok/s, 2 = 62 tok/s).
+- Wersja 1.20, versionCode 30.
+
 ## 1.19 — 2026-12-26
 
 - Naprawa regresji wydajności: auto-wątki znów liczą połowę rdzeni (na Pixelu 4, wcześniej przez próg 85% było ich tylko 2 — stąd prompt 824 tokenów trwał 21 s).

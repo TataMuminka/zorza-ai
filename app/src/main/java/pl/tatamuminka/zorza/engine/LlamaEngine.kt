@@ -150,9 +150,10 @@ class LlamaEngine {
         }
 
         /**
-         * Number of worker threads: half of the logical cores (big/medium mix),
-         * which on modern 8-core SoCs lands on 4 threads - fast and stable.
+         * Number of worker threads: half of the logical cores, capped at 4 —
+         * measurements on Pixel 10 Pro: 4 threads = 112 tok/s prompt prefill,
+         * 5 threads = 98 tok/s, 2 threads = 62 tok/s.
          */
-        fun defaultThreads(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
+        fun defaultThreads(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
     }
 }
