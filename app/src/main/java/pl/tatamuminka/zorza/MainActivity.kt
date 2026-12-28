@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
             // Stop and join an in-flight generation before the native session is replaced.
             LaunchedEffect(session, controller) {
                 controller.onBeforeReload = { session.prepareForEngineChange() }
+                session.onMemoriesUpdate = { entries -> scope.launch { repository.setMemories(entries) } }
             }
 
             val activeModelPath = session.conversationModelPath ?: settings.modelPath
@@ -160,6 +161,9 @@ class MainActivity : ComponentActivity() {
                                 onActiveRoleId = { id -> scope.launch { repository.setActiveRoleId(id) } },
                                 onAddRole = { role -> scope.launch { repository.setCustomRoles(settings.customRoles + role) } },
                                 onDeleteRole = { id -> scope.launch { repository.setCustomRoles(settings.customRoles.filterNot { it.id == id }) } },
+                                onMemoryEnabled = { value -> scope.launch { repository.setMemoryEnabled(value) } },
+                                onMemoryAuto = { value -> scope.launch { repository.setMemoryAuto(value) } },
+                                onMemoriesChange = { list -> scope.launch { repository.setMemories(list) } },
                                 onOpenModelManager = { screenName = Screen.MODELS.name },
                                 onShowWelcome = { value -> scope.launch { repository.setShowWelcome(value) } },
                                 onImportJson = { json ->

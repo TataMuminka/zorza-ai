@@ -231,4 +231,17 @@
     <string name="role_prompt_label">Role system prompt</string>
     <string name="role_delete">Delete role</string>
     <string name="role_active">Active</string>
+    <string name="section_memory">Memory</string>
+    <string name="memory_enabled">Long-term memory</string>
+    <string name="memory_enabled_sub">Saved facts are added to the prompt inside the &lt;memories&gt; tag; disable to save context</string>
+    <string name="memory_auto">Automatic saving</string>
+    <string name="memory_auto_sub">After each answer the model proposes memory changes (extra short generation — slower on a phone)</string>
+    <string name="memory_note">Memory entries are stored locally on the device. When memory is off, nothing is added to the prompt and nothing is recorded.</string>
+    <string name="memory_empty">No saved memories yet</string>
+    <string name="memory_add">Add entry</string>
+    <string name="memory_edit">Edit entry</string>
+    <string name="memory_delete">Delete entry</string>
+    <string name="memory_clear_all">Clear memory</string>
+    <string name="memory_clear_confirm">Delete all saved memory entries?</string>
+    <string name="memory_text_label">Memory entry</string>
 </resources>

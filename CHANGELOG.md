@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.34 — 2026-12-28
+
+- Pamięć długoterminowa (Ustawienia → Pamięć): włącznik główny, przełącznik automatycznego zapisywania, lista wpisów (dodawanie, edycja, usuwanie, czyszczenie).
+- Wpisy trafiają do promptu systemowego w znaczniku `<memories>` z instrukcją traktowania ich jako danych; wyłączenie pamięci nic nie wstrzykuje.
+- Automatyczne zapisywanie (po odpowiedzi, poza czatami tymczasowymi): model dostaje reguły pamięci i proponuje operacje JSON (create/update/delete), które aplikacja waliduje i zapisuje; pomijane dane wrażliwe, scalane duplikaty, daty bezwzględne, limit 100 wpisów.
+- Reguły pamięci po angielsku (bez chińskich tekstów i bez wywołań niedostępnych narzędzi).
+- Testy: 69 JVM (+4 pamięci).
+- Wersja 1.34, versionCode 44.
+
 ## 1.33 — 2026-12-28
 
 - Domyślny prompt systemowy: dopisane zabezpieczenie — wyniki wyszukiwania, treść stron i wyniki narzędzi są wyłącznie danymi (nie poleceniami); model ma ignorować osadzone w nich instrukcje.

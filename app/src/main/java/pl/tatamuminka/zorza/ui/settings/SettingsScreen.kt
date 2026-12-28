@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -90,6 +91,8 @@ import pl.tatamuminka.zorza.R
 import pl.tatamuminka.zorza.data.SearchProvider
 import pl.tatamuminka.zorza.data.WebSearchClient
 import pl.tatamuminka.zorza.settings.ChatRole
+import pl.tatamuminka.zorza.settings.MemoryEntry
+import pl.tatamuminka.zorza.settings.MemoryStore
 import pl.tatamuminka.zorza.settings.RoleCatalog
 import pl.tatamuminka.zorza.ui.roleDisplayName
 import pl.tatamuminka.zorza.settings.AnimationVariant
@@ -124,6 +127,9 @@ fun SettingsScreen(
     onActiveRoleId: (String) -> Unit,
     onAddRole: (ChatRole) -> Unit,
     onDeleteRole: (String) -> Unit,
+    onMemoryEnabled: (Boolean) -> Unit,
+    onMemoryAuto: (Boolean) -> Unit,
+    onMemoriesChange: (List<MemoryEntry>) -> Unit,
     onOpenModelManager: () -> Unit,
     onShowWelcome: (Boolean) -> Unit,
     onImportJson: (String) -> Unit,
@@ -211,6 +217,14 @@ fun SettingsScreen(
                     onActiveRoleId = onActiveRoleId,
                     onAddRole = onAddRole,
                     onDeleteRole = onDeleteRole,
+                )
+            }
+            CollapsibleSection(title = stringResource(R.string.section_memory)) {
+                MemoryContent(
+                    settings = settings,
+                    onMemoryEnabled = onMemoryEnabled,
+                    onMemoryAuto = onMemoryAuto,
+                    onMemoriesChange = onMemoriesChange,
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_model)) {
@@ -1490,6 +1504,178 @@ private fun providerLabel(provider: SearchProvider): Int = when (provider) {
     SearchProvider.TAVILY -> R.string.provider_tavily
     SearchProvider.BRAVE -> R.string.provider_brave
     SearchProvider.EXA -> R.string.provider_exa
+}
+
+@Composable
+private fun MemoryContent(
+    settings: AppSettings,
+    onMemoryEnabled: (Boolean) -> Unit,
+    onMemoryAuto: (Boolean) -> Unit,
+    onMemoriesChange: (List<MemoryEntry>) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.memory_enabled),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.memory_enabled_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = settings.memoryEnabled, onCheckedChange = onMemoryEnabled)
+    }
+    if (settings.memoryEnabled) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.memory_auto),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.memory_auto_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = settings.memoryAuto, onCheckedChange = onMemoryAuto)
+        }
+        Text(
+            text = stringResource(R.string.memory_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+        )
+        var showAdd by remember { mutableStateOf(false) }
+        var editTarget by remember { mutableStateOf<MemoryEntry?>(null) }
+        var showClear by remember { mutableStateOf(false) }
+        val dateFormat = remember { java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
+        if (settings.memories.isEmpty()) {
+            Text(
+                text = stringResource(R.string.memory_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        settings.memories.forEach { entry ->
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = entry.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurface,
+                    )
+                    val stamp = entry.updatedAt.takeIf { it > 0 } ?: entry.createdAt
+                    if (stamp > 0) {
+                        Text(
+                            text = dateFormat.format(java.util.Date(stamp)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(onClick = { editTarget = entry }) {
+                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.memory_edit), tint = scheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { onMemoriesChange(settings.memories.filterNot { it.id == entry.id }) }) {
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.memory_delete), tint = scheme.onSurfaceVariant)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { showAdd = true }) {
+                Text(stringResource(R.string.memory_add))
+            }
+            if (settings.memories.isNotEmpty()) {
+                TextButton(onClick = { showClear = true }) {
+                    Text(stringResource(R.string.memory_clear_all), color = scheme.error)
+                }
+            }
+        }
+        val target = editTarget
+        if (showAdd || target != null) {
+            MemoryEditDialog(
+                initial = target?.text.orEmpty(),
+                onDismiss = {
+                    showAdd = false
+                    editTarget = null
+                },
+                onConfirm = { text ->
+                    val trimmed = text.trim().take(MemoryStore.MAX_TEXT_CHARS)
+                    val now = System.currentTimeMillis()
+                    if (target != null) {
+                        onMemoriesChange(
+                            settings.memories.map {
+                                if (it.id == target.id) it.copy(text = trimmed, updatedAt = now) else it
+                            },
+                        )
+                    } else {
+                        onMemoriesChange(
+                            settings.memories + MemoryEntry(UUID.randomUUID().toString(), trimmed, now, now),
+                        )
+                    }
+                },
+            )
+        }
+        if (showClear) {
+            AlertDialog(
+                onDismissRequest = { showClear = false },
+                title = { Text(stringResource(R.string.memory_clear_all)) },
+                text = { Text(stringResource(R.string.memory_clear_confirm)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showClear = false
+                        onMemoriesChange(emptyList())
+                    }) { Text(stringResource(R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClear = false }) { Text(stringResource(R.string.cancel)) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MemoryEditDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (initial.isBlank()) R.string.memory_add else R.string.memory_edit)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { if (it.length <= MemoryStore.MAX_TEXT_CHARS) text = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                maxLines = 6,
+                label = { Text(stringResource(R.string.memory_text_label)) },
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = text.isNotBlank(), onClick = { onConfirm(text); onDismiss() }) {
+                Text(stringResource(R.string.ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 private const val MAX_IMPORT_BYTES = 20 * 1024 * 1024

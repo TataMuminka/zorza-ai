@@ -65,6 +65,9 @@ class SettingsRepository(context: Context) {
                 loopGuard = prefs[Keys.LOOP_GUARD] ?: true,
                 activeRoleId = prefs[Keys.ACTIVE_ROLE_ID] ?: RoleCatalog.DEFAULT_ID,
                 customRoles = RoleCatalog.decodeCustom(prefs[Keys.CUSTOM_ROLES_JSON]),
+                memoryEnabled = prefs[Keys.MEMORY_ENABLED] ?: true,
+                memoryAuto = prefs[Keys.MEMORY_AUTO] ?: true,
+                memories = MemoryStore.decode(prefs[Keys.MEMORIES_JSON]),
             )
         }
 
@@ -123,6 +126,15 @@ class SettingsRepository(context: Context) {
     suspend fun setLoopGuard(value: Boolean) = store.edit { it[Keys.LOOP_GUARD] = value }
 
     suspend fun setActiveRoleId(value: String) = store.edit { it[Keys.ACTIVE_ROLE_ID] = value }
+
+    suspend fun setMemoryEnabled(value: Boolean) = store.edit { it[Keys.MEMORY_ENABLED] = value }
+
+    suspend fun setMemoryAuto(value: Boolean) = store.edit { it[Keys.MEMORY_AUTO] = value }
+
+    suspend fun setMemories(entries: List<MemoryEntry>) = store.edit { prefs ->
+        val encoded = MemoryStore.encode(entries)
+        if (encoded == null) prefs.remove(Keys.MEMORIES_JSON) else prefs[Keys.MEMORIES_JSON] = encoded
+    }
 
     suspend fun setCustomRoles(roles: List<ChatRole>) = store.edit { prefs ->
         val encoded = RoleCatalog.encodeCustom(roles)
@@ -187,5 +199,8 @@ class SettingsRepository(context: Context) {
         val LOOP_GUARD = booleanPreferencesKey("loop_guard")
         val ACTIVE_ROLE_ID = stringPreferencesKey("active_role_id")
         val CUSTOM_ROLES_JSON = stringPreferencesKey("custom_roles_json")
+        val MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
+        val MEMORY_AUTO = booleanPreferencesKey("memory_auto")
+        val MEMORIES_JSON = stringPreferencesKey("memories_json")
     }
 }

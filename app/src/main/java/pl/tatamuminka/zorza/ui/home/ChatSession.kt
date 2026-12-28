@@ -39,6 +39,8 @@ import pl.tatamuminka.zorza.engine.EngineController
 import pl.tatamuminka.zorza.engine.GenerationParams
 import pl.tatamuminka.zorza.engine.ModelStatus
 import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.settings.MemoryEntry
+import pl.tatamuminka.zorza.settings.MemoryStore
 import pl.tatamuminka.zorza.settings.RoleCatalog
 
 private const val STREAM_FLUSH_NANOS = 50_000_000L
@@ -113,6 +115,10 @@ class ChatSession(
 
     private var replyJob: Job? = null
     private var compressJob: Job? = null
+    private var memoryJob: Job? = null
+
+    /** Persistes memory changes proposed by the automatic memory pass. */
+    var onMemoriesUpdate: ((List<MemoryEntry>) -> Unit)? = null
     private var loadJob: Job? = null
     private var loadSeq: Long = 0L
 
@@ -147,10 +153,11 @@ class ChatSession(
                 .filter { it.isNotBlank() }
                 .joinToString("\n\n")
         }
-        if (webSources.isEmpty()) return base
+        val memoryBlock = if (settings.memoryEnabled) MemoryStore.formatPromptBlock(settings.memories) else ""
+        if (webSources.isEmpty()) return listOf(base, memoryBlock).filter { it.isNotBlank() }.joinToString("\n\n")
         val dateLabel = java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(java.util.Date())
         val web = WebSources.formatContext(webSources, dateLabel)
-        return listOf(base, web).filter { it.isNotBlank() }.joinToString("\n\n")
+        return listOf(base, memoryBlock, web).filter { it.isNotBlank() }.joinToString("\n\n")
     }
 
     private suspend fun searchWeb(query: String): List<WebSource> {
@@ -703,6 +710,10 @@ class ChatSession(
             if (!wasTemporary && convId != null) {
                 withContext(NonCancellable) { persistAssistant(convId, rowId, assistant) }
                 compressAfter = convId
+                if (assistant.error == null) {
+                    val lastUserText = (messages.lastOrNull { it is UiMessage.User } as? UiMessage.User)?.text.orEmpty()
+                    maybeAutoMemory(lastUserText, assistant.text)
+                }
             }
         } catch (loop: LoopGuard.RepetitionLoopException) {
             flushAndFollow(true)
@@ -734,6 +745,38 @@ class ChatSession(
             if (replyJob === self) replyJob = null
         }
         compressAfter?.let { maybeAutoCompress(it) }
+    }
+
+    private fun maybeAutoMemory(userText: String, assistantText: String) {
+        val s = settings
+        if (!s.memoryEnabled || !s.memoryAuto) return
+        if (memoryJob?.isActive == true) return
+        if (userText.isBlank() || assistantText.isBlank()) return
+        memoryJob = scope.launch {
+            runCatching { extractMemories(userText, assistantText) }
+                .onFailure { DiagLog.add("memory error: ${it.message}") }
+        }
+    }
+
+    /** Background pass: asks the model for memory operations and applies them. */
+    private suspend fun extractMemories(userText: String, assistantText: String) {
+        val current = settings.memories
+        val existing = if (current.isEmpty()) "(none)" else current.joinToString("\n") { "${it.id} | ${it.text}" }
+        val system = MemoryStore.MANAGEMENT_PROMPT + "\n\nExisting memories (id | text):\n" + existing
+        val user = "Conversation excerpt:\nUser: ${userText.take(1500)}\nAssistant: ${assistantText.take(1500)}\n\nReturn only the JSON array."
+        val prompt = controller.engine.buildPrompt(listOf(ChatTurn("system", system), ChatTurn("user", user)))
+        val out = StringBuilder()
+        controller.engine.generate(
+            prompt,
+            GenerationParams(maxTokens = 300, temperature = 0.1f, topK = 20, topP = 0.9f, minP = 0.05f, repeatPenalty = 1.05f),
+        ).collect { out.append(it) }
+        val ops = MemoryStore.parseOps(out.toString())
+        if (ops.isEmpty()) return
+        val updated = MemoryStore.applyOps(current, ops)
+        if (updated != current) {
+            onMemoriesUpdate?.invoke(updated)
+            DiagLog.add("memory updated: entries=${updated.size}, ops=${ops.size}")
+        }
     }
 
     fun stop() {

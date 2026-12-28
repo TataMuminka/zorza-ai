@@ -228,4 +228,17 @@
     <string name="role_prompt_label">Prompt systemowy roli</string>
     <string name="role_delete">Usuń rolę</string>
     <string name="role_active">Aktywna</string>
+    <string name="section_memory">Pamięć</string>
+    <string name="memory_enabled">Pamięć długoterminowa</string>
+    <string name="memory_enabled_sub">Zapisane fakty trafiają do promptu w znaczniku &lt;memories&gt;; wyłącz, aby oszczędzać kontekst</string>
+    <string name="memory_auto">Automatyczne zapisywanie</string>
+    <string name="memory_auto_sub">Po każdej odpowiedzi model proponuje zmiany w pamięci (dodatkowe krótkie generowanie — wolniejsze na telefonie)</string>
+    <string name="memory_note">Wpisy pamięci są przechowywane lokalnie na urządzeniu. Przy wyłączonej pamięci nic nie trafia do promptu i nic nie jest zapisywane.</string>
+    <string name="memory_empty">Brak zapisanych wspomnień</string>
+    <string name="memory_add">Dodaj wpis</string>
+    <string name="memory_edit">Edytuj wpis</string>
+    <string name="memory_delete">Usuń wpis</string>
+    <string name="memory_clear_all">Wyczyść pamięć</string>
+    <string name="memory_clear_confirm">Usunąć wszystkie zapisane wpisy pamięci?</string>
+    <string name="memory_text_label">Wpis pamięci</string>
 </resources>
