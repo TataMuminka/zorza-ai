@@ -41,6 +41,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import pl.tatamuminka.zorza.R
+import pl.tatamuminka.zorza.data.WebSource
 import pl.tatamuminka.zorza.markdown.ListItem
 import pl.tatamuminka.zorza.markdown.Markdown
 import pl.tatamuminka.zorza.markdown.MdBlock
@@ -48,16 +49,19 @@ import pl.tatamuminka.zorza.markdown.MdInline
 
 /** Renders markdown text produced by a model using the active Material theme. */
 @Composable
-fun MarkdownContent(text: String, modifier: Modifier = Modifier) {
+fun MarkdownContent(text: String, modifier: Modifier = Modifier, sources: List<WebSource> = emptyList()) {
     val blocks = remember(text) { Markdown.parse(text) }
+    val sourceUrls = remember(sources) {
+        sources.mapIndexed { index, source -> (index + 1) to source.url }.toMap()
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { block ->
             when (block) {
-                is MdBlock.Paragraph -> InlineText(block.inlines, MaterialTheme.typography.bodyLarge)
-                is MdBlock.Heading -> InlineText(block.inlines, headingStyle(block.level))
+                is MdBlock.Paragraph -> InlineText(block.inlines, MaterialTheme.typography.bodyLarge, sourceUrls)
+                is MdBlock.Heading -> InlineText(block.inlines, headingStyle(block.level), sourceUrls)
                 is MdBlock.CodeBlock -> CodeBlockView(block.language, block.code)
-                is MdBlock.ListBlock -> ListBlockView(block.ordered, block.items)
-                is MdBlock.Quote -> QuoteBlock(block.inlines)
+                is MdBlock.ListBlock -> ListBlockView(block.ordered, block.items, sourceUrls)
+                is MdBlock.Quote -> QuoteBlock(block.inlines, sourceUrls)
                 MdBlock.Divider -> HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                 )
@@ -75,37 +79,44 @@ private fun headingStyle(level: Int) = when (level) {
 }
 
 @Composable
-private fun InlineText(inlines: List<MdInline>, style: androidx.compose.ui.text.TextStyle) {
-    val annotated = rememberAnnotated(inlines)
+private fun InlineText(
+    inlines: List<MdInline>,
+    style: androidx.compose.ui.text.TextStyle,
+    sourceUrls: Map<Int, String> = emptyMap(),
+) {
+    val annotated = rememberAnnotated(inlines, sourceUrls)
     Text(text = annotated, style = style, color = MaterialTheme.colorScheme.onSurface)
 }
 
 @Composable
-private fun rememberAnnotated(inlines: List<MdInline>): AnnotatedString {
+private fun rememberAnnotated(inlines: List<MdInline>, sourceUrls: Map<Int, String> = emptyMap()): AnnotatedString {
     val scheme = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
-    return remember(inlines, scheme.primary, scheme.surfaceContainerHigh) {
-        buildAnnotatedString { appendInlines(inlines, scheme.primary, scheme.surfaceContainerHigh, uriHandler) }
+    return remember(inlines, sourceUrls, scheme.primary, scheme.surfaceContainerHigh) {
+        buildAnnotatedString { appendInlines(inlines, scheme.primary, scheme.surfaceContainerHigh, uriHandler, sourceUrls) }
     }
 }
+
+private val CITATION = Regex("\\[(\\d{1,2})]")
 
 private fun AnnotatedString.Builder.appendInlines(
     inlines: List<MdInline>,
     linkColor: Color,
     codeBackground: Color,
     uriHandler: androidx.compose.ui.platform.UriHandler,
+    sourceUrls: Map<Int, String> = emptyMap(),
 ) {
     inlines.forEach { inline ->
         when (inline) {
-            is MdInline.Text -> append(inline.text)
+            is MdInline.Text -> appendTextWithCitations(inline.text, sourceUrls, linkColor, uriHandler)
             is MdInline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                appendInlines(inline.children, linkColor, codeBackground, uriHandler)
+                appendInlines(inline.children, linkColor, codeBackground, uriHandler, sourceUrls)
             }
             is MdInline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                appendInlines(inline.children, linkColor, codeBackground, uriHandler)
+                appendInlines(inline.children, linkColor, codeBackground, uriHandler, sourceUrls)
             }
             is MdInline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
-                appendInlines(inline.children, linkColor, codeBackground, uriHandler)
+                appendInlines(inline.children, linkColor, codeBackground, uriHandler, sourceUrls)
             }
             is MdInline.Code -> withStyle(
                 SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground),
@@ -119,7 +130,7 @@ private fun AnnotatedString.Builder.appendInlines(
                 val scheme = url.substringBefore(':', missingDelimiterValue = "").lowercase()
                 val allowed = scheme == "http" || scheme == "https" || scheme == "mailto"
                 if (!allowed) {
-                    appendInlines(inline.children, linkColor, codeBackground, uriHandler)
+                    appendInlines(inline.children, linkColor, codeBackground, uriHandler, sourceUrls)
                 } else {
                     val annotation = LinkAnnotation.Url(
                         url = url,
@@ -127,7 +138,7 @@ private fun AnnotatedString.Builder.appendInlines(
                         linkInteractionListener = { runCatching { uriHandler.openUri(url) } },
                     )
                     withLink(annotation) {
-                        appendInlines(inline.children, linkColor, codeBackground, uriHandler)
+                        appendInlines(inline.children, linkColor, codeBackground, uriHandler, sourceUrls)
                     }
                 }
             }
@@ -135,8 +146,35 @@ private fun AnnotatedString.Builder.appendInlines(
     }
 }
 
+/** Renders [n] citation markers as links to the matching web sources. */
+private fun AnnotatedString.Builder.appendTextWithCitations(
+    text: String,
+    sourceUrls: Map<Int, String>,
+    linkColor: Color,
+    uriHandler: androidx.compose.ui.platform.UriHandler,
+) {
+    if (sourceUrls.isEmpty() || !text.contains('[')) {
+        append(text)
+        return
+    }
+    var last = 0
+    for (match in CITATION.findAll(text)) {
+        val index = match.groupValues[1].toIntOrNull() ?: continue
+        val url = sourceUrls[index] ?: continue
+        if (match.range.first > last) append(text.substring(last, match.range.first))
+        val annotation = LinkAnnotation.Url(
+            url = url,
+            styles = TextLinkStyles(style = SpanStyle(color = linkColor, fontWeight = FontWeight.SemiBold)),
+            linkInteractionListener = { runCatching { uriHandler.openUri(url) } },
+        )
+        withLink(annotation) { append(match.value) }
+        last = match.range.last + 1
+    }
+    if (last < text.length) append(text.substring(last))
+}
+
 @Composable
-private fun ListBlockView(ordered: Boolean, items: List<ListItem>) {
+private fun ListBlockView(ordered: Boolean, items: List<ListItem>, sourceUrls: Map<Int, String> = emptyMap()) {
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items.forEachIndexed { index, item ->
@@ -148,7 +186,7 @@ private fun ListBlockView(ordered: Boolean, items: List<ListItem>) {
                     modifier = Modifier.width(24.dp),
                 )
                 Text(
-                    text = rememberAnnotated(item.inlines),
+                    text = rememberAnnotated(item.inlines, sourceUrls),
                     style = MaterialTheme.typography.bodyLarge,
                     color = scheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -159,7 +197,7 @@ private fun ListBlockView(ordered: Boolean, items: List<ListItem>) {
 }
 
 @Composable
-private fun QuoteBlock(inlines: List<MdInline>) {
+private fun QuoteBlock(inlines: List<MdInline>, sourceUrls: Map<Int, String> = emptyMap()) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -173,7 +211,7 @@ private fun QuoteBlock(inlines: List<MdInline>) {
                 .background(scheme.primary.copy(alpha = 0.5f)),
         )
         Text(
-            text = rememberAnnotated(inlines),
+            text = rememberAnnotated(inlines, sourceUrls),
             style = MaterialTheme.typography.bodyLarge,
             color = scheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 10.dp),

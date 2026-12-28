@@ -183,4 +183,11 @@
     <string name="web_toggle_on">Wyszukiwanie w sieci włączone</string>
     <string name="web_toggle_off">Wyszukiwanie w sieci wyłączone</string>
     <string name="sources_header">Źródła</string>
+    <string name="provider_tavily">Tavily</string>
+    <string name="provider_brave">Brave</string>
+    <string name="provider_exa">Exa</string>
+    <string name="web_api_key">Klucz API</string>
+    <string name="web_api_key_hint">Przechowywany zaszyfrowany w Android Keystore; wysyłany wyłącznie do wybranego dostawcy wyszukiwania.</string>
+    <string name="web_fetch_pages">Pobieraj treść stron</string>
+    <string name="web_fetch_pages_sub">Do promptu trafia też oczyszczony tekst pierwszych 2 stron (zwiększa zużycie kontekstu)</string>
 </resources>

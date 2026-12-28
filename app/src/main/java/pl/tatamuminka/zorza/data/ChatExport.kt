@@ -65,7 +65,10 @@ object ChatExport {
                         msg.text.length <= MAX_MESSAGE_CHARS &&
                             (msg.thinkText?.length ?: 0) <= MAX_MESSAGE_CHARS &&
                             (msg.sources?.size ?: 0) <= 20 &&
-                            msg.sources.orEmpty().all { it.title.length <= 160 && it.url.length <= 2048 && it.snippet.length <= 300 }
+                            msg.sources.orEmpty().all {
+                                it.title.length <= 160 && it.url.length <= 2048 &&
+                                    it.snippet.length <= 300 && it.content.length <= WebSources.MAX_CONTENT_CHARS
+                            }
                     }
             }
 

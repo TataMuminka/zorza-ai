@@ -186,4 +186,11 @@
     <string name="web_toggle_on">Web search on</string>
     <string name="web_toggle_off">Web search off</string>
     <string name="sources_header">Sources</string>
+    <string name="provider_tavily">Tavily</string>
+    <string name="provider_brave">Brave</string>
+    <string name="provider_exa">Exa</string>
+    <string name="web_api_key">API key</string>
+    <string name="web_api_key_hint">Stored encrypted in the Android Keystore; sent only to the selected search provider.</string>
+    <string name="web_fetch_pages">Fetch page content</string>
+    <string name="web_fetch_pages_sub">Adds cleaned text of the top 2 pages to the prompt (uses more context)</string>
 </resources>

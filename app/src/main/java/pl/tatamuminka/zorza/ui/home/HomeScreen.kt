@@ -706,6 +706,7 @@ private fun AssistantBlock(
             MarkdownContent(
                 text = msg.text,
                 modifier = Modifier.fillMaxWidth(),
+                sources = msg.sources,
             )
         }
         msg.error?.let { error ->

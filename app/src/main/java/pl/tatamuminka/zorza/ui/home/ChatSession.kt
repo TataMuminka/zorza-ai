@@ -154,12 +154,37 @@ class ChatSession(
             DiagLog.add("web search skipped: invalid SearXNG URL")
             return emptyList()
         }
+        val apiKey = when (provider) {
+            SearchProvider.TAVILY -> s.tavilyApiKey
+            SearchProvider.BRAVE -> s.braveApiKey
+            SearchProvider.EXA -> s.exaApiKey
+            else -> ""
+        }
+        if (provider.needsApiKey && apiKey.isBlank()) {
+            DiagLog.add("web search skipped: missing API key for ${provider.key}")
+            return emptyList()
+        }
         val result = withContext(Dispatchers.IO) {
-            runCatching { WebSearchClient().search(query.take(300), provider, s.searxngUrl, s.webSearchMaxResults) }
-                .onFailure { DiagLog.add("web search error: ${it.message}") }
+            runCatching {
+                val client = WebSearchClient()
+                val found = client.search(
+                    query = query.take(300),
+                    provider = provider,
+                    searxngUrl = s.searxngUrl,
+                    maxResults = s.webSearchMaxResults,
+                    tavilyKey = s.tavilyApiKey,
+                    braveKey = s.braveApiKey,
+                    exaKey = s.exaApiKey,
+                )
+                if (s.webFetchPages && found.isNotEmpty()) {
+                    client.enrichWithPages(found, maxPages = 2, maxChars = WebSources.MAX_CONTENT_CHARS)
+                } else {
+                    found
+                }
+            }.onFailure { DiagLog.add("web search error: ${it.message}") }
                 .getOrDefault(emptyList())
         }
-        DiagLog.add("web search: provider=${provider.key}, results=${result.size}")
+        DiagLog.add("web search: provider=${provider.key}, results=${result.size}, withPages=${result.count { it.content.isNotBlank() }}")
         return result
     }
 

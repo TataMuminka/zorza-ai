@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.24 — 2026-12-28
+
+- Etap 4 (część 2): rozwinięcia wyszukiwania w sieci.
+  - Dodatkowi dostawcy: Tavily, Brave Search, Exa (klucze API szyfrowane AES-256-GCM kluczem z Android Keystore; DataStore przechowuje tylko szyfrogram).
+  - Pobieranie treści stron: oczyszczony tekst pierwszych 2 wyników (max 1400 znaków) trafia do promptu; limit 300 kB/stronę, wykrywanie charsetu, blokada adresów prywatnych/lokalnych (ochrona przed SSRF); przełącznik w Ustawieniach.
+  - Klikalne cytowania [1], [2] w treści odpowiedzi (otwierają źródło w przeglądarce) — oprócz listy źródeł pod odpowiedzią.
+  - Ustawienia: lista dostawców jako chipy, pole klucza API (ukryte znaki), przełącznik pobierania stron; eksport/import JSON uwzględnia treść stron.
+  - Testy: parsery Tavily/Brave/Exa, ekstrakcja tekstu ze stron, ochrona SSRF (razem 50 testów JVM).
+- Wersja 1.24, versionCode 34.
+
 ## 1.23 — 2026-12-28
 
 - Etap 4 (część 1): wyszukiwanie w internecie z cytowaniami.

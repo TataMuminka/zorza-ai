@@ -176,6 +176,10 @@ class MainActivity : ComponentActivity() {
                                 onWebSearchProvider = { value -> scope.launch { repository.setWebSearchProvider(value) } },
                                 onSearxngUrl = { value -> scope.launch { repository.setSearxngUrl(value) } },
                                 onWebSearchMaxResults = { value -> scope.launch { repository.setWebSearchMaxResults(value) } },
+                                onWebFetchPages = { value -> scope.launch { repository.setWebFetchPages(value) } },
+                                onTavilyApiKey = { value -> scope.launch { repository.setTavilyApiKey(value) } },
+                                onBraveApiKey = { value -> scope.launch { repository.setBraveApiKey(value) } },
+                                onExaApiKey = { value -> scope.launch { repository.setExaApiKey(value) } },
                             )
 
                             Screen.MODELS -> ModelManagerScreen(

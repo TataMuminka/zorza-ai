@@ -107,4 +107,58 @@ class WebSearchTest {
         assertNull(WebSources.encode(emptyList()))
         assertTrue(WebSources.decode(null).isEmpty())
     }
+
+    @Test
+    fun parseTavilyBraveExaResponses() {
+        val tavily = """{"results":[{"title":"Tav","url":"https://tav.example","content":"opis tavily"}]}"""
+        val t = WebSearchClient.parseTavily(tavily, 3)
+        assertEquals(1, t.size)
+        assertEquals("opis tavily", t[0].snippet)
+
+        val brave = """{"web":{"results":[{"title":"Brave","url":"https://brave.example","description":"opis brave"}]}}"""
+        val b = WebSearchClient.parseBrave(brave, 3)
+        assertEquals("Brave", b.single().title)
+        assertEquals("opis brave", b.single().snippet)
+
+        val exa = """{"results":[{"title":"Exa","url":"https://exa.example","text":"długi tekst exa"}]}"""
+        val e = WebSearchClient.parseExa(exa, 3)
+        assertEquals("długi tekst exa", e.single().snippet)
+    }
+
+    @Test
+    fun pageTextExtractorsDropMarkupAndScripts() {
+        val html = """
+            <html><head><title>Ignored</title><style>body{color:red}</style></head>
+            <body><script>alert(1)</script><p>Pierwszy &amp; akapit</p>
+            <div>Drugi <b>akapit</b></div><!-- komentarz --></body></html>
+        """.trimIndent()
+        val text = PageText.extract(html)
+        assertTrue(text.contains("Pierwszy & akapit"))
+        assertTrue(text.contains("Drugi akapit"))
+        assertTrue(!text.contains("alert"))
+        assertTrue(!text.contains("color:red"))
+        assertTrue(!text.contains("komentarz"))
+    }
+
+    @Test
+    fun privateHostsAreRejected() {
+        assertTrue(PageText.isPrivateHost("http://localhost:8080/x"))
+        assertTrue(PageText.isPrivateHost("http://127.0.0.1/"))
+        assertTrue(PageText.isPrivateHost("http://192.168.1.10/admin"))
+        assertTrue(PageText.isPrivateHost("http://169.254.169.254/latest/meta-data"))
+        assertTrue(PageText.isPrivateHost("http://10.0.0.1/"))
+        assertTrue(PageText.isPrivateHost("http://[::1]/"))
+        assertTrue(!PageText.isPrivateHost("https://example.com/page"))
+        assertTrue(!PageText.isPrivateHost("https://8.8.8.8/"))
+    }
+
+    @Test
+    fun formatContextIncludesPageContentAndDecodeTruncates() {
+        val sources = listOf(WebSource("T", "https://example.com", "snip", content = "pełna treść"))
+        val context = WebSources.formatContext(sources, "28 grudnia 2026")
+        assertTrue(context.contains("Treść strony: pełna treść"))
+        val longContent = "a".repeat(WebSources.MAX_CONTENT_CHARS + 500)
+        val decoded = WebSources.decode(WebSources.encode(listOf(WebSource("T", "https://example.com", "", longContent))))
+        assertEquals(WebSources.MAX_CONTENT_CHARS, decoded.single().content.length)
+    }
 }

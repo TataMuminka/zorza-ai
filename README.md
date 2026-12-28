@@ -16,7 +16,7 @@ Bez konta, bez telemetrii, bez usług Google — docelowo z modelami GGUF urucha
 - Ustawienia animacji (wariant, prędkość, intensywność, miękkość, „Usuń animacje”) zapisywane w DataStore.
 - Interfejs PL/EN wybierany automatycznie z języka systemu.
 - Zarządzanie modelami (pobieranie z Hugging Face).
-- Wyszukiwanie w internecie (etap 4): DuckDuckGo HTML lub własna instancja SearXNG (API JSON), przełącznik w polu wiadomości, wyniki w promptcie jako dane niezaufane z cytowaniem [1], [2] i klikalną listą źródeł; wariant offline bez sieci.
+- Wyszukiwanie w internecie (etap 4): dostawcy DuckDuckGo HTML, SearXNG (API JSON), Tavily, Brave i Exa (klucze API w Android Keystore), pobieranie treści stron, przełącznik w polu wiadomości, wyniki w promptcie jako dane niezaufane z klikalnymi cytowaniami [1], [2] i listą źródeł; wariant offline bez sieci.
 
 ## Wymagania
 

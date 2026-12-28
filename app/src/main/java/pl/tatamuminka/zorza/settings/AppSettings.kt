@@ -42,4 +42,9 @@ data class AppSettings(
     val webSearchProvider: String = "duckduckgo",
     val searxngUrl: String = "",
     val webSearchMaxResults: Int = 4,
+    val webFetchPages: Boolean = true,
+    /** Decrypted in memory only; persisted encrypted via [SecretsStore]. */
+    val tavilyApiKey: String = "",
+    val braveApiKey: String = "",
+    val exaApiKey: String = "",
 )

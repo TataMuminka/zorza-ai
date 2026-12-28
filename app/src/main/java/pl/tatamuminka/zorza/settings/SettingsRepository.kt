@@ -56,6 +56,10 @@ class SettingsRepository(context: Context) {
                 webSearchProvider = prefs[Keys.WEB_SEARCH_PROVIDER] ?: "duckduckgo",
                 searxngUrl = prefs[Keys.SEARXNG_URL] ?: "",
                 webSearchMaxResults = (prefs[Keys.WEB_SEARCH_MAX_RESULTS] ?: 4).coerceIn(1, 8),
+                webFetchPages = prefs[Keys.WEB_FETCH_PAGES] ?: true,
+                tavilyApiKey = SecretsStore.decrypt(prefs[Keys.TAVILY_KEY_ENC]),
+                braveApiKey = SecretsStore.decrypt(prefs[Keys.BRAVE_KEY_ENC]),
+                exaApiKey = SecretsStore.decrypt(prefs[Keys.EXA_KEY_ENC]),
             )
         }
 
@@ -105,6 +109,26 @@ class SettingsRepository(context: Context) {
 
     suspend fun setWebSearchMaxResults(value: Int) = store.edit { it[Keys.WEB_SEARCH_MAX_RESULTS] = value.coerceIn(1, 8) }
 
+    suspend fun setWebFetchPages(value: Boolean) = store.edit { it[Keys.WEB_FETCH_PAGES] = value }
+
+    suspend fun setTavilyApiKey(value: String) = store.edit { prefs ->
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) prefs.remove(Keys.TAVILY_KEY_ENC)
+        else SecretsStore.encrypt(trimmed)?.let { prefs[Keys.TAVILY_KEY_ENC] = it }
+    }
+
+    suspend fun setBraveApiKey(value: String) = store.edit { prefs ->
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) prefs.remove(Keys.BRAVE_KEY_ENC)
+        else SecretsStore.encrypt(trimmed)?.let { prefs[Keys.BRAVE_KEY_ENC] = it }
+    }
+
+    suspend fun setExaApiKey(value: String) = store.edit { prefs ->
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) prefs.remove(Keys.EXA_KEY_ENC)
+        else SecretsStore.encrypt(trimmed)?.let { prefs[Keys.EXA_KEY_ENC] = it }
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -134,5 +158,9 @@ class SettingsRepository(context: Context) {
         val WEB_SEARCH_PROVIDER = stringPreferencesKey("web_search_provider")
         val SEARXNG_URL = stringPreferencesKey("searxng_url")
         val WEB_SEARCH_MAX_RESULTS = intPreferencesKey("web_search_max_results")
+        val WEB_FETCH_PAGES = booleanPreferencesKey("web_fetch_pages")
+        val TAVILY_KEY_ENC = stringPreferencesKey("tavily_key_enc")
+        val BRAVE_KEY_ENC = stringPreferencesKey("brave_key_enc")
+        val EXA_KEY_ENC = stringPreferencesKey("exa_key_enc")
     }
 }

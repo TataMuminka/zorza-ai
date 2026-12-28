@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -131,6 +132,10 @@ fun SettingsScreen(
     onWebSearchProvider: (String) -> Unit,
     onSearxngUrl: (String) -> Unit,
     onWebSearchMaxResults: (Int) -> Unit,
+    onWebFetchPages: (Boolean) -> Unit,
+    onTavilyApiKey: (String) -> Unit,
+    onBraveApiKey: (String) -> Unit,
+    onExaApiKey: (String) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val networkEnabled = LocalContext.current.resources.getBoolean(R.bool.network_enabled)
@@ -225,6 +230,10 @@ fun SettingsScreen(
                         onWebSearchProvider = onWebSearchProvider,
                         onSearxngUrl = onSearxngUrl,
                         onWebSearchMaxResults = onWebSearchMaxResults,
+                        onWebFetchPages = onWebFetchPages,
+                        onTavilyApiKey = onTavilyApiKey,
+                        onBraveApiKey = onBraveApiKey,
+                        onExaApiKey = onExaApiKey,
                     )
                 }
             }
@@ -1053,6 +1062,10 @@ private fun WebSearchContent(
     onWebSearchProvider: (String) -> Unit,
     onSearxngUrl: (String) -> Unit,
     onWebSearchMaxResults: (Int) -> Unit,
+    onWebFetchPages: (Boolean) -> Unit,
+    onTavilyApiKey: (String) -> Unit,
+    onBraveApiKey: (String) -> Unit,
+    onExaApiKey: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -1080,40 +1093,66 @@ private fun WebSearchContent(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SearchProvider.entries.forEachIndexed { index, provider ->
-                SegmentedButton(
-                    selected = settings.webSearchProvider == provider.key,
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SearchProvider.entries.forEach { provider ->
+                val selected = settings.webSearchProvider == provider.key
+                AssistChip(
                     onClick = { onWebSearchProvider(provider.key) },
-                    shape = SegmentedButtonDefaults.itemShape(index, SearchProvider.entries.size),
-                ) {
-                    Text(
-                        stringResource(
-                            if (provider == SearchProvider.DUCKDUCKGO) R.string.provider_duckduckgo
-                            else R.string.provider_searxng,
-                        ),
-                    )
-                }
+                    label = { Text(stringResource(providerLabel(provider))) },
+                    leadingIcon = if (selected) {
+                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else {
+                        null
+                    },
+                )
             }
         }
-        if (settings.webSearchProvider == SearchProvider.SEARXNG.key) {
-            var localUrl by remember(settings.searxngUrl) { mutableStateOf(settings.searxngUrl) }
-            LaunchedEffect(localUrl) {
-                delay(600)
-                if (localUrl != settings.searxngUrl) onSearxngUrl(localUrl)
+        when (SearchProvider.fromKey(settings.webSearchProvider)) {
+            SearchProvider.SEARXNG -> {
+                var localUrl by remember(settings.searxngUrl) { mutableStateOf(settings.searxngUrl) }
+                LaunchedEffect(localUrl) {
+                    delay(600)
+                    if (localUrl != settings.searxngUrl) onSearxngUrl(localUrl)
+                }
+                OutlinedTextField(
+                    value = localUrl,
+                    onValueChange = { localUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.searxng_url)) },
+                )
+                Text(
+                    text = stringResource(R.string.searxng_url_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
             }
-            OutlinedTextField(
-                value = localUrl,
-                onValueChange = { localUrl = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(stringResource(R.string.searxng_url)) },
-            )
-            Text(
-                text = stringResource(R.string.searxng_url_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-            )
+            SearchProvider.TAVILY -> ApiKeyField(settings.tavilyApiKey, onTavilyApiKey)
+            SearchProvider.BRAVE -> ApiKeyField(settings.braveApiKey, onBraveApiKey)
+            SearchProvider.EXA -> ApiKeyField(settings.exaApiKey, onExaApiKey)
+            else -> {}
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.web_fetch_pages),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.web_fetch_pages_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = settings.webFetchPages, onCheckedChange = onWebFetchPages)
         }
         var localMax by remember(settings.webSearchMaxResults) {
             mutableStateOf(settings.webSearchMaxResults.toFloat())
@@ -1136,6 +1175,36 @@ private fun WebSearchContent(
             color = scheme.onSurfaceVariant,
         )
     }
+}
+
+@Composable
+private fun ApiKeyField(value: String, onValueChange: (String) -> Unit) {
+    var local by remember(value) { mutableStateOf(value) }
+    LaunchedEffect(local) {
+        delay(600)
+        if (local != value) onValueChange(local)
+    }
+    OutlinedTextField(
+        value = local,
+        onValueChange = { local = it },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text(stringResource(R.string.web_api_key)) },
+        visualTransformation = PasswordVisualTransformation(),
+    )
+    Text(
+        text = stringResource(R.string.web_api_key_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private fun providerLabel(provider: SearchProvider): Int = when (provider) {
+    SearchProvider.DUCKDUCKGO -> R.string.provider_duckduckgo
+    SearchProvider.SEARXNG -> R.string.provider_searxng
+    SearchProvider.TAVILY -> R.string.provider_tavily
+    SearchProvider.BRAVE -> R.string.provider_brave
+    SearchProvider.EXA -> R.string.provider_exa
 }
 
 private const val MAX_IMPORT_BYTES = 20 * 1024 * 1024
