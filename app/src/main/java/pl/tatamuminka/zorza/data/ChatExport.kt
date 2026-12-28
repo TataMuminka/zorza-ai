@@ -10,6 +10,7 @@ data class ExportedMessage(
     val thinkSecs: Float? = null,
     val truncated: Boolean = false,
     val thinkText: String? = null,
+    val sources: List<WebSource>? = null,
 )
 
 @Serializable
@@ -40,6 +41,7 @@ object ChatExport {
                     thinkSecs = it.thinkSecs,
                     truncated = it.truncated,
                     thinkText = it.thinkText,
+                    sources = WebSources.decode(it.sources).takeIf { list -> list.isNotEmpty() },
                 )
             },
         )
@@ -59,7 +61,12 @@ object ChatExport {
                     (dto.title.isNotBlank() || dto.messages.isNotEmpty()) &&
                     dto.title.length <= MAX_TITLE_CHARS &&
                     dto.messages.size <= MAX_MESSAGES &&
-                    dto.messages.all { it.text.length <= MAX_MESSAGE_CHARS && (it.thinkText?.length ?: 0) <= MAX_MESSAGE_CHARS }
+                    dto.messages.all { msg ->
+                        msg.text.length <= MAX_MESSAGE_CHARS &&
+                            (msg.thinkText?.length ?: 0) <= MAX_MESSAGE_CHARS &&
+                            (msg.sources?.size ?: 0) <= 20 &&
+                            msg.sources.orEmpty().all { it.title.length <= 160 && it.url.length <= 2048 && it.snippet.length <= 300 }
+                    }
             }
 
     fun toMarkdown(title: String, messages: List<MessageEntity>): String = buildString {

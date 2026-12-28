@@ -85,6 +85,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.R
+import pl.tatamuminka.zorza.data.SearchProvider
 import pl.tatamuminka.zorza.settings.AnimationVariant
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.settings.ThemeModePref
@@ -126,8 +127,13 @@ fun SettingsScreen(
     onThreads: (Int) -> Unit,
     onKvQuantized: (Boolean) -> Unit,
     onAutoCompress: (Boolean) -> Unit,
+    onWebSearchEnabled: (Boolean) -> Unit,
+    onWebSearchProvider: (String) -> Unit,
+    onSearxngUrl: (String) -> Unit,
+    onWebSearchMaxResults: (Int) -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    val networkEnabled = LocalContext.current.resources.getBoolean(R.bool.network_enabled)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -210,6 +216,17 @@ fun SettingsScreen(
                     onKvQuantized = onKvQuantized,
                     onAutoCompress = onAutoCompress,
                 )
+            }
+            if (networkEnabled) {
+                CollapsibleSection(title = stringResource(R.string.section_web)) {
+                    WebSearchContent(
+                        settings = settings,
+                        onWebSearchEnabled = onWebSearchEnabled,
+                        onWebSearchProvider = onWebSearchProvider,
+                        onSearxngUrl = onSearxngUrl,
+                        onWebSearchMaxResults = onWebSearchMaxResults,
+                    )
+                }
             }
             CollapsibleSection(title = stringResource(R.string.section_language)) {
                 Text(
@@ -1027,6 +1044,99 @@ private fun ChatSettingsContent(
     )
 }
 
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WebSearchContent(
+    settings: AppSettings,
+    onWebSearchEnabled: (Boolean) -> Unit,
+    onWebSearchProvider: (String) -> Unit,
+    onSearxngUrl: (String) -> Unit,
+    onWebSearchMaxResults: (Int) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.web_search_enabled),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.web_search_enabled_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = settings.webSearchEnabled, onCheckedChange = onWebSearchEnabled)
+    }
+    if (settings.webSearchEnabled) {
+        Text(
+            text = stringResource(R.string.web_provider),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            SearchProvider.entries.forEachIndexed { index, provider ->
+                SegmentedButton(
+                    selected = settings.webSearchProvider == provider.key,
+                    onClick = { onWebSearchProvider(provider.key) },
+                    shape = SegmentedButtonDefaults.itemShape(index, SearchProvider.entries.size),
+                ) {
+                    Text(
+                        stringResource(
+                            if (provider == SearchProvider.DUCKDUCKGO) R.string.provider_duckduckgo
+                            else R.string.provider_searxng,
+                        ),
+                    )
+                }
+            }
+        }
+        if (settings.webSearchProvider == SearchProvider.SEARXNG.key) {
+            var localUrl by remember(settings.searxngUrl) { mutableStateOf(settings.searxngUrl) }
+            LaunchedEffect(localUrl) {
+                delay(600)
+                if (localUrl != settings.searxngUrl) onSearxngUrl(localUrl)
+            }
+            OutlinedTextField(
+                value = localUrl,
+                onValueChange = { localUrl = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(stringResource(R.string.searxng_url)) },
+            )
+            Text(
+                text = stringResource(R.string.searxng_url_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        var localMax by remember(settings.webSearchMaxResults) {
+            mutableStateOf(settings.webSearchMaxResults.toFloat())
+        }
+        Text(
+            text = stringResource(R.string.web_max_results, localMax.roundToInt()),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Slider(
+            value = localMax.coerceIn(1f, 8f),
+            onValueChange = { localMax = it },
+            onValueChangeFinished = { onWebSearchMaxResults(localMax.roundToInt()) },
+            valueRange = 1f..8f,
+            steps = 6,
+        )
+        Text(
+            text = stringResource(R.string.web_search_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+        )
+    }
+}
 
 private const val MAX_IMPORT_BYTES = 20 * 1024 * 1024
 

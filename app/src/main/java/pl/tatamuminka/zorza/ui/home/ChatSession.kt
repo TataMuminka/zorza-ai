@@ -26,7 +26,11 @@ import pl.tatamuminka.zorza.data.ConversationEntity
 import pl.tatamuminka.zorza.data.DiagLog
 import pl.tatamuminka.zorza.data.HistoryCompaction
 import pl.tatamuminka.zorza.data.MessageEntity
+import pl.tatamuminka.zorza.data.SearchProvider
 import pl.tatamuminka.zorza.data.ThinkParser
+import pl.tatamuminka.zorza.data.WebSearchClient
+import pl.tatamuminka.zorza.data.WebSource
+import pl.tatamuminka.zorza.data.WebSources
 import pl.tatamuminka.zorza.engine.ChatTurn
 import pl.tatamuminka.zorza.engine.EngineController
 import pl.tatamuminka.zorza.engine.GenerationParams
@@ -50,6 +54,7 @@ sealed interface UiMessage {
         var thinkText by mutableStateOf("")
         var error by mutableStateOf<String?>(null)
         var truncated by mutableStateOf(false)
+        var sources: List<WebSource> by mutableStateOf(emptyList())
         var dbMessageId: Long? = null
     }
 }
@@ -64,6 +69,7 @@ internal fun MessageEntity.toUiMessage(id: Long): UiMessage =
             thinkSecs = this@toUiMessage.thinkSecs ?: 0f
             thinkText = this@toUiMessage.thinkText.orEmpty()
             truncated = this@toUiMessage.truncated
+            sources = WebSources.decode(this@toUiMessage.sources)
             dbMessageId = this@toUiMessage.id
         }
     }
@@ -88,6 +94,9 @@ class ChatSession(
     var contextLimit by mutableIntStateOf(0)
     var currentConversation by mutableStateOf<ConversationEntity?>(null)
     var temporary by mutableStateOf(false)
+
+    /** When true, the next answer searches the web first (needs the full flavour). */
+    var useWeb by mutableStateOf(false)
 
     /** Per-conversation model override (null = use the default model from settings). */
     var conversationModelPath by mutableStateOf<String?>(null)
@@ -119,16 +128,47 @@ class ChatSession(
         return if (nCtx > 0) (used.toFloat() / nCtx).coerceIn(0f, 1f) else 0.02f
     }
 
-    private fun effectiveSystemPrompt(systemPrompt: String): String {
-        if (historySummary.isBlank()) return systemPrompt.trim()
-        val header = appContext.getString(R.string.summary_header)
-        return listOf(systemPrompt.trim(), "$header\n${historySummary.trim()}")
-            .filter { it.isNotBlank() }
-            .joinToString("\n\n")
+    private fun effectiveSystemPrompt(systemPrompt: String, webSources: List<WebSource> = emptyList()): String {
+        val base = if (historySummary.isBlank()) {
+            systemPrompt.trim()
+        } else {
+            val header = appContext.getString(R.string.summary_header)
+            listOf(systemPrompt.trim(), "$header\n${historySummary.trim()}")
+                .filter { it.isNotBlank() }
+                .joinToString("\n\n")
+        }
+        if (webSources.isEmpty()) return base
+        val dateLabel = java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(java.util.Date())
+        val web = WebSources.formatContext(webSources, dateLabel)
+        return listOf(base, web).filter { it.isNotBlank() }.joinToString("\n\n")
     }
 
-    private fun buildTurns(systemPrompt: String, excludeAssistantId: Long? = null): List<ChatTurn> = buildList {
-        val fullSystem = effectiveSystemPrompt(systemPrompt)
+    private suspend fun searchWeb(query: String): List<WebSource> {
+        if (!useWeb) return emptyList()
+        val s = settings
+        if (!s.webSearchEnabled) return emptyList()
+        if (query.isBlank()) return emptyList()
+        if (!appContext.resources.getBoolean(R.bool.network_enabled)) return emptyList()
+        val provider = SearchProvider.fromKey(s.webSearchProvider)
+        if (provider == SearchProvider.SEARXNG && WebSearchClient.normalizeSearxngBase(s.searxngUrl) == null) {
+            DiagLog.add("web search skipped: invalid SearXNG URL")
+            return emptyList()
+        }
+        val result = withContext(Dispatchers.IO) {
+            runCatching { WebSearchClient().search(query.take(300), provider, s.searxngUrl, s.webSearchMaxResults) }
+                .onFailure { DiagLog.add("web search error: ${it.message}") }
+                .getOrDefault(emptyList())
+        }
+        DiagLog.add("web search: provider=${provider.key}, results=${result.size}")
+        return result
+    }
+
+    private fun buildTurns(
+        systemPrompt: String,
+        excludeAssistantId: Long? = null,
+        webSources: List<WebSource> = emptyList(),
+    ): List<ChatTurn> = buildList {
+        val fullSystem = effectiveSystemPrompt(systemPrompt, webSources)
         if (fullSystem.isNotBlank()) add(ChatTurn("system", fullSystem))
         messages.forEach { message ->
             when (message) {
@@ -217,10 +257,11 @@ class ChatSession(
     private suspend fun persistAssistant(conversationId: Long, rowId: Long?, assistant: UiMessage.Assistant) {
         val think = assistant.thinkSecs.takeIf { it > 0f }
         val thinkText = assistant.thinkText.takeIf { it.isNotEmpty() }
+        val sources = WebSources.encode(assistant.sources)
         if (rowId != null) {
-            chatRepository.updateMessage(rowId, assistant.text, think, assistant.truncated, thinkText)
+            chatRepository.updateMessage(rowId, assistant.text, think, assistant.truncated, thinkText, sources)
         } else if (assistant.text.isNotEmpty() || thinkText != null) {
-            chatRepository.addMessage(conversationId, "assistant", assistant.text, think, assistant.truncated, thinkText)
+            chatRepository.addMessage(conversationId, "assistant", assistant.text, think, assistant.truncated, thinkText, sources)
         }
         chatRepository.touch(conversationId)
     }
@@ -342,7 +383,9 @@ class ChatSession(
                     assistant.dbMessageId = assistantRowId
                 }
                 val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
-                val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+                val sources = searchWeb(trimmed)
+                assistant.sources = sources
+                val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt, webSources = sources))
                 runReply(assistant, wasTemporary, convId, assistantRowId, prompt, rawPrefix = "")
             } catch (cancelled: CancellationException) {
                 streaming = false
@@ -381,7 +424,10 @@ class ChatSession(
                     fresh.dbMessageId = rowId
                 }
                 val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
-                val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+                val query = (messages.lastOrNull { it is UiMessage.User } as? UiMessage.User)?.text.orEmpty()
+                val sources = searchWeb(query)
+                fresh.sources = sources
+                val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt, webSources = sources))
                 runReply(fresh, wasTemporary, convId, rowId, prompt, rawPrefix = "")
             } catch (cancelled: CancellationException) {
                 streaming = false
@@ -423,7 +469,9 @@ class ChatSession(
                     fresh.dbMessageId = rowId
                 }
                 val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
-                val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt))
+                val sources = searchWeb(trimmed)
+                fresh.sources = sources
+                val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt, webSources = sources))
                 runReply(fresh, wasTemporary, convId, rowId, prompt, rawPrefix = "")
             } catch (cancelled: CancellationException) {
                 streaming = false
@@ -447,7 +495,7 @@ class ChatSession(
         replyJob = scope.launch {
             try {
                 val systemPrompt = resolveSystemPrompt(convId, wasTemporary)
-                val turns = buildTurns(systemPrompt, excludeAssistantId = assistant.id)
+                val turns = buildTurns(systemPrompt, excludeAssistantId = assistant.id, webSources = assistant.sources)
                 val prefix = assistant.text
                 val prompt = controller.engine.buildPrompt(turns) + prefix
                 assistant.phase = AssistantPhase.Answering
@@ -503,6 +551,7 @@ class ChatSession(
                         assistant.thinkSecs.takeIf { it > 0f },
                         truncated = false,
                         thinkText = assistant.thinkText.takeIf { it.isNotEmpty() },
+                        sources = WebSources.encode(assistant.sources),
                     )
                 }
             }

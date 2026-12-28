@@ -52,6 +52,10 @@ class SettingsRepository(context: Context) {
                 threads = (prefs[Keys.THREADS] ?: 0).coerceIn(0, 8),
                 quantizedKv = prefs[Keys.KV_QUANTIZED] ?: true,
                 autoCompress = prefs[Keys.AUTO_COMPRESS] ?: true,
+                webSearchEnabled = prefs[Keys.WEB_SEARCH_ENABLED] ?: true,
+                webSearchProvider = prefs[Keys.WEB_SEARCH_PROVIDER] ?: "duckduckgo",
+                searxngUrl = prefs[Keys.SEARXNG_URL] ?: "",
+                webSearchMaxResults = (prefs[Keys.WEB_SEARCH_MAX_RESULTS] ?: 4).coerceIn(1, 8),
             )
         }
 
@@ -93,6 +97,14 @@ class SettingsRepository(context: Context) {
 
     suspend fun setAutoCompress(value: Boolean) = store.edit { it[Keys.AUTO_COMPRESS] = value }
 
+    suspend fun setWebSearchEnabled(value: Boolean) = store.edit { it[Keys.WEB_SEARCH_ENABLED] = value }
+
+    suspend fun setWebSearchProvider(value: String) = store.edit { it[Keys.WEB_SEARCH_PROVIDER] = value }
+
+    suspend fun setSearxngUrl(value: String) = store.edit { it[Keys.SEARXNG_URL] = value.trim() }
+
+    suspend fun setWebSearchMaxResults(value: Int) = store.edit { it[Keys.WEB_SEARCH_MAX_RESULTS] = value.coerceIn(1, 8) }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MATERIAL_YOU = booleanPreferencesKey("material_you")
@@ -118,5 +130,9 @@ class SettingsRepository(context: Context) {
         val THREADS = intPreferencesKey("threads")
         val KV_QUANTIZED = booleanPreferencesKey("kv_quantized")
         val AUTO_COMPRESS = booleanPreferencesKey("auto_compress")
+        val WEB_SEARCH_ENABLED = booleanPreferencesKey("web_search_enabled")
+        val WEB_SEARCH_PROVIDER = stringPreferencesKey("web_search_provider")
+        val SEARXNG_URL = stringPreferencesKey("searxng_url")
+        val WEB_SEARCH_MAX_RESULTS = intPreferencesKey("web_search_max_results")
     }
 }

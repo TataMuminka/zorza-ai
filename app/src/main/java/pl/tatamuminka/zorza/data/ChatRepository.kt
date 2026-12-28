@@ -34,6 +34,7 @@ class ChatRepository(private val dao: ChatDao) {
         thinkSecs: Float? = null,
         truncated: Boolean = false,
         thinkText: String? = null,
+        sources: String? = null,
     ): Long = dao.insertMessage(
         MessageEntity(
             conversationId = conversationId,
@@ -43,6 +44,7 @@ class ChatRepository(private val dao: ChatDao) {
             thinkSecs = thinkSecs,
             truncated = truncated,
             thinkText = thinkText,
+            sources = sources,
         ),
     )
 
@@ -54,7 +56,8 @@ class ChatRepository(private val dao: ChatDao) {
         thinkSecs: Float?,
         truncated: Boolean = false,
         thinkText: String? = null,
-    ) = dao.updateMessage(messageId, text, thinkSecs, truncated, thinkText)
+        sources: String? = null,
+    ) = dao.updateMessage(messageId, text, thinkSecs, truncated, thinkText, sources)
 
     suspend fun deleteMessage(messageId: Long) = dao.deleteMessage(messageId)
 
@@ -100,7 +103,15 @@ class ChatRepository(private val dao: ChatDao) {
         try {
             dto.messages.forEach { message ->
                 val role = if (message.role == "user") "user" else "assistant"
-                addMessage(id, role, message.text, message.thinkSecs, message.truncated, message.thinkText)
+                addMessage(
+                    id,
+                    role,
+                    message.text,
+                    message.thinkSecs,
+                    message.truncated,
+                    message.thinkText,
+                    WebSources.encode(message.sources.orEmpty()),
+                )
             }
         } catch (error: Throwable) {
             // Roll back a partially imported conversation.

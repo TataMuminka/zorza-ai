@@ -170,4 +170,17 @@
     <string name="model_import_failed">Nie udało się zaimportować pliku modelu</string>
     <string name="licenses_button">Licencje</string>
     <string name="licenses_title">Licencje i informacje prawne</string>
+    <string name="section_web">Sieć i wyszukiwanie</string>
+    <string name="web_search_enabled">Wyszukiwanie w internecie</string>
+    <string name="web_search_enabled_sub">Pozwala rozmowie wyszukać bieżące informacje w sieci (tylko wariant pełny)</string>
+    <string name="web_provider">Dostawca wyszukiwania</string>
+    <string name="provider_duckduckgo">DuckDuckGo</string>
+    <string name="provider_searxng">SearXNG</string>
+    <string name="searxng_url">Adres SearXNG</string>
+    <string name="searxng_url_hint">Adres własnej instancji SearXNG z włączonym API JSON, np. https://search.example.com</string>
+    <string name="web_max_results">Liczba wyników na zapytanie: %1$d</string>
+    <string name="web_search_note">Wyniki wyszukiwania trafiają do promptu jako dane niezaufane; strony mogą zawierać próby wstrzyknięcia poleceń — model jest ostrzeżony i cytuje źródła jako [1], [2].</string>
+    <string name="web_toggle_on">Wyszukiwanie w sieci włączone</string>
+    <string name="web_toggle_off">Wyszukiwanie w sieci wyłączone</string>
+    <string name="sources_header">Źródła</string>
 </resources>

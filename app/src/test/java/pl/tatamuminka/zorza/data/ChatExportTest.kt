@@ -39,6 +39,7 @@ class ChatExportTest {
                 thinkSecs = 1.5f,
                 truncated = true,
                 thinkText = "thinking steps",
+                sources = "[{\"title\":\"Example\",\"url\":\"https://example.com\",\"snippet\":\"snip\"}]",
             ),
         )
         val json = ChatExport.encode(conversation, messages)
@@ -50,6 +51,9 @@ class ChatExportTest {
         assertEquals(1.5f, decoded.messages[1].thinkSecs)
         assertTrue(decoded.messages[1].truncated)
         assertEquals("thinking steps", decoded.messages[1].thinkText)
+        val sources = decoded.messages[1].sources
+        assertEquals(1, sources?.size)
+        assertEquals("https://example.com", sources?.get(0)?.url)
     }
 
     @Test

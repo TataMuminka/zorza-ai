@@ -173,4 +173,17 @@
     <string name="model_import_failed">Could not import the model file</string>
     <string name="licenses_button">Licenses</string>
     <string name="licenses_title">Licenses and notices</string>
+    <string name="section_web">Network &amp; search</string>
+    <string name="web_search_enabled">Web search</string>
+    <string name="web_search_enabled_sub">Allows the chat to look up current information online (full version only)</string>
+    <string name="web_provider">Search provider</string>
+    <string name="provider_duckduckgo">DuckDuckGo</string>
+    <string name="provider_searxng">SearXNG</string>
+    <string name="searxng_url">SearXNG address</string>
+    <string name="searxng_url_hint">Address of your own SearXNG instance with the JSON API enabled, e.g. https://search.example.com</string>
+    <string name="web_max_results">Results per query: %1$d</string>
+    <string name="web_search_note">Search results are added to the prompt as untrusted data; web pages may contain attempts to inject instructions — the model is warned and cites sources as [1], [2].</string>
+    <string name="web_toggle_on">Web search on</string>
+    <string name="web_toggle_off">Web search off</string>
+    <string name="sources_header">Sources</string>
 </resources>

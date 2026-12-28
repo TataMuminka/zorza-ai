@@ -172,6 +172,10 @@ class MainActivity : ComponentActivity() {
                                 onThreads = { value -> scope.launch { repository.setThreads(value) } },
                                 onKvQuantized = { value -> scope.launch { repository.setKvQuantized(value) } },
                                 onAutoCompress = { value -> scope.launch { repository.setAutoCompress(value) } },
+                                onWebSearchEnabled = { value -> scope.launch { repository.setWebSearchEnabled(value) } },
+                                onWebSearchProvider = { value -> scope.launch { repository.setWebSearchProvider(value) } },
+                                onSearxngUrl = { value -> scope.launch { repository.setSearxngUrl(value) } },
+                                onWebSearchMaxResults = { value -> scope.launch { repository.setWebSearchMaxResults(value) } },
                             )
 
                             Screen.MODELS -> ModelManagerScreen(

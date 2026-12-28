@@ -38,4 +38,8 @@ data class AppSettings(
     val threads: Int = 0,
     val quantizedKv: Boolean = true,
     val autoCompress: Boolean = true,
+    val webSearchEnabled: Boolean = true,
+    val webSearchProvider: String = "duckduckgo",
+    val searxngUrl: String = "",
+    val webSearchMaxResults: Int = 4,
 )

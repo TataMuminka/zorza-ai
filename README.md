@@ -15,7 +15,8 @@ Bez konta, bez telemetrii, bez usług Google — docelowo z modelami GGUF urucha
 - Wygląd: jasny/ciemny/systemowy, Material You (Android 12+), 5 palet kolorystycznych, AMOLED.
 - Ustawienia animacji (wariant, prędkość, intensywność, miękkość, „Usuń animacje”) zapisywane w DataStore.
 - Interfejs PL/EN wybierany automatycznie z języka systemu.
-- Zarządzanie modelami (pobieranie z Hugging Face) — w przygotowaniu.
+- Zarządzanie modelami (pobieranie z Hugging Face).
+- Wyszukiwanie w internecie (etap 4): DuckDuckGo HTML lub własna instancja SearXNG (API JSON), przełącznik w polu wiadomości, wyniki w promptcie jako dane niezaufane z cytowaniem [1], [2] i klikalną listą źródeł; wariant offline bez sieci.
 
 ## Wymagania
 

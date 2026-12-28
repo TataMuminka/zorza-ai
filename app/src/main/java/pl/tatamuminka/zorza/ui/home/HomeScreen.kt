@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -79,11 +80,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -104,6 +107,7 @@ import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.ConversationEntity
 import pl.tatamuminka.zorza.data.InstalledModel
 import pl.tatamuminka.zorza.data.ModelManagerHolder
+import pl.tatamuminka.zorza.data.WebSource
 import pl.tatamuminka.zorza.engine.ModelStatus
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.ui.anim.rememberMotionActive
@@ -300,6 +304,7 @@ fun HomeScreen(
                 } else {
                     ModelChipRow(modelStatus = modelStatus, onClick = { showModelPicker = true })
                 }
+                val webAvailable = context.resources.getBoolean(R.bool.network_enabled) && settings.webSearchEnabled
                 Composer(
                     input = session.input,
                     onInput = { session.input = it },
@@ -309,6 +314,9 @@ fun HomeScreen(
                     onStop = session::stop,
                     settings = settings,
                     time = time,
+                    webAvailable = webAvailable,
+                    webActive = session.useWeb && webAvailable,
+                    onToggleWeb = { session.useWeb = !session.useWeb },
                 )
             }
         }
@@ -714,6 +722,9 @@ private fun AssistantBlock(
                 color = scheme.onSurfaceVariant,
             )
         }
+        if (msg.sources.isNotEmpty()) {
+            SourceList(msg.sources)
+        }
         if (msg.phase == AssistantPhase.Answering) {
             Caret(settings.reduceMotion)
         }
@@ -896,6 +907,52 @@ private fun ModelHint(status: ModelStatus, onClick: () -> Unit) {
 }
 
 @Composable
+private fun SourceList(sources: List<WebSource>) {
+    val scheme = MaterialTheme.colorScheme
+    val uriHandler = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = stringResource(R.string.sources_header),
+            style = MaterialTheme.typography.labelMedium,
+            color = scheme.onSurfaceVariant,
+        )
+        sources.forEachIndexed { index, source ->
+            val host = runCatching { Uri.parse(source.url).host }.getOrNull().orEmpty()
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(scheme.surfaceContainer.copy(alpha = 0.6f))
+                    .clickable { runCatching { uriHandler.openUri(source.url) } }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("[${index + 1}]", style = MaterialTheme.typography.labelMedium, color = scheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = source.title,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (host.isNotBlank()) {
+                        Text(
+                            text = host,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun Composer(
     input: String,
     onInput: (String) -> Unit,
@@ -905,6 +962,9 @@ private fun Composer(
     onStop: () -> Unit,
     settings: AppSettings,
     time: State<Float>,
+    webAvailable: Boolean,
+    webActive: Boolean,
+    onToggleWeb: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(28.dp)
@@ -955,6 +1015,21 @@ private fun Composer(
                     }
                 },
             )
+            if (webAvailable) {
+                IconButton(
+                    onClick = onToggleWeb,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (webActive) scheme.primary.copy(alpha = 0.18f) else Color.Transparent),
+                ) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = stringResource(if (webActive) R.string.web_toggle_on else R.string.web_toggle_off),
+                        tint = if (webActive) scheme.primary else scheme.onSurfaceVariant,
+                    )
+                }
+            }
             IconButton(onClick = { }, modifier = Modifier.size(34.dp)) {
                 Icon(
                     Icons.Default.Add,

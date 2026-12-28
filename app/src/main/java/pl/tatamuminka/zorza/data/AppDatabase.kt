@@ -37,6 +37,7 @@ data class MessageEntity(
     val thinkSecs: Float? = null,
     val truncated: Boolean = false,
     val thinkText: String? = null,
+    val sources: String? = null,
 )
 
 @Dao
@@ -73,8 +74,8 @@ interface ChatDao {
     @Query("DELETE FROM messages WHERE conversationId = :conversationId")
     suspend fun deleteMessages(conversationId: Long)
 
-    @Query("UPDATE messages SET text = :text, thinkSecs = :thinkSecs, truncated = :truncated, thinkText = :thinkText WHERE id = :id")
-    suspend fun updateMessage(id: Long, text: String, thinkSecs: Float?, truncated: Boolean, thinkText: String?)
+    @Query("UPDATE messages SET text = :text, thinkSecs = :thinkSecs, truncated = :truncated, thinkText = :thinkText, sources = :sources WHERE id = :id")
+    suspend fun updateMessage(id: Long, text: String, thinkSecs: Float?, truncated: Boolean, thinkText: String?, sources: String?)
 
     @Query("DELETE FROM messages WHERE id = :id")
     suspend fun deleteMessage(id: Long)
@@ -106,7 +107,7 @@ interface ChatDao {
 
 @Database(
     entities = [ConversationEntity::class, MessageEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -139,6 +140,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v5: web search sources attached to an assistant message (JSON array). */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN sources TEXT")
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -146,7 +154,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "zorza.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

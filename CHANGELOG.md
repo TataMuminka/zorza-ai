@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.23 — 2026-12-28
+
+- Etap 4 (część 1): wyszukiwanie w internecie z cytowaniami.
+  - Przełącznik wyszukiwania w polu wiadomości (ikona lupy): przed odpowiedzią zapytanie z treści wiadomości trafia do wyszukiwarki, a wyniki (tytuł, URL, fragment) są dokładane do promptu systemowego z wyraźnym oznaczeniem jako dane niezaufane i prośbą o cytowanie [1], [2].
+  - Lista źródeł pod odpowiedzią (klikana, otwiera przeglądarkę); źródła zapisywane w bazie (migracja v5, kolumna sources), eksportowane i importowane w JSON.
+  - Dostawcy: DuckDuckGo HTML (bez klucza, domyślny) oraz własna instancja SearXNG (API JSON). W Ustawieniach → Sieć i wyszukiwanie: włącznik, wybór dostawcy, adres SearXNG, liczba wyników 1–8.
+  - Wariant offline nie ma uprawnień sieci: przycisk i sekcja ustawień ukryte, wyszukiwanie pomijane.
+  - Testy jednostkowe parserów DDG/SearXNG, encji HTML, formatowania promptu i kodowania źródeł (razem 46 testów JVM).
+- Wersja 1.23, versionCode 33.
+
 ## 1.22 — 2026-12-27
 
 Naprawy z audytu (4 audytorów + adwersarz; 25 potwierdzonych ustaleń):
