@@ -44,6 +44,13 @@ endif()
 set(LLAMA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/llama.cpp)
 add_subdirectory(${LLAMA_DIR} ${CMAKE_CURRENT_BINARY_DIR}/llama.cpp EXCLUDE_FROM_ALL)
 
+# Multimodal (vision/audio) library from llama.cpp. Video support needs ffmpeg
+# subprocesses and is disabled; audio input is not exposed in the app yet.
+set(LLAMA_VERSION_BASE "1.1.1")
+set(LLAMA_VERSION_MAJOR "1")
+set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
+add_subdirectory(${LLAMA_DIR}/tools/mtmd ${CMAKE_CURRENT_BINARY_DIR}/mtmd)
+
 add_library(zorza_llama SHARED llama_jni.cpp)
-target_include_directories(zorza_llama PRIVATE ${LLAMA_DIR}/include ${LLAMA_DIR}/ggml/include)
-target_link_libraries(zorza_llama PRIVATE llama log)
+target_include_directories(zorza_llama PRIVATE ${LLAMA_DIR}/include ${LLAMA_DIR}/ggml/include ${LLAMA_DIR}/tools/mtmd)
+target_link_libraries(zorza_llama PRIVATE llama mtmd log)

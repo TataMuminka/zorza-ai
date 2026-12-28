@@ -17,7 +17,9 @@ class AttachmentsTest {
         assertEquals("text", Attachments.kindFor("notatki.md", null))
         assertEquals("text", Attachments.kindFor("dane.json", "application/json"))
         assertEquals("text", Attachments.kindFor("plik", "text/plain"))
-        assertNull(Attachments.kindFor("zdjecie.png", "image/png"))
+        assertEquals("image", Attachments.kindFor("zdjecie.png", "image/png"))
+        assertEquals("image", Attachments.kindFor("foto.JPG", null))
+        assertNull(Attachments.kindFor("wektor.svg", "image/svg+xml"))
         assertNull(Attachments.kindFor("film.mp4", "video/mp4"))
     }
 
@@ -65,6 +67,8 @@ class AttachmentsTest {
         assertTrue(block.contains("=== Plik: a.txt (plik tekstowy) ==="))
         assertTrue(block.contains("=== Plik: b.pdf (PDF) ==="))
         assertTrue(block.contains("[treść skrócona"))
+        val mixed = attachments + Attachment("4", "obraz.jpg", kind = "image", path = "/tmp/a.img")
+        assertTrue(!Attachments.buildPromptBlock(mixed).contains("obraz.jpg"))
         val content = Attachments.combineUserContent("Pytanie", attachments)
         assertTrue(content.startsWith("Pytanie"))
         assertTrue(content.contains("a.txt"))

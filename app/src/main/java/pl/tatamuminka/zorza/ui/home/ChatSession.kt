@@ -196,6 +196,35 @@ class ChatSession(
         return result
     }
 
+    /** User turn text with media markers and attachment block for the prompt. */
+    private fun buildUserContent(message: UiMessage.User): String {
+        val images = message.attachments.filter { it.kind == "image" && !it.path.isNullOrBlank() }
+        if (images.isEmpty()) return Attachments.combineUserContent(message.text, message.attachments)
+        val builder = StringBuilder()
+        images.forEach {
+            builder.append("<__media__>\n")
+        }
+        builder.append("Załączone obrazy: ").append(images.joinToString(", ") { it.name }).append("\n\n")
+        builder.append(Attachments.combineUserContent(message.text, message.attachments.filter { it.kind != "image" }))
+        return builder.toString()
+    }
+
+    /** Image file paths in the same order as the media markers of [buildTurns]. */
+    private fun collectImagePaths(): List<String> {
+        val paths = ArrayList<String>()
+        messages.forEach { message ->
+            if (message is UiMessage.User) {
+                val dbId = message.dbMessageId ?: Long.MAX_VALUE
+                if (dbId > historySummaryUpTo) {
+                    message.attachments.forEach { attachment ->
+                        if (attachment.kind == "image" && !attachment.path.isNullOrBlank()) paths.add(attachment.path)
+                    }
+                }
+            }
+        }
+        return paths
+    }
+
     private fun buildTurns(
         systemPrompt: String,
         excludeAssistantId: Long? = null,
@@ -208,7 +237,7 @@ class ChatSession(
                 is UiMessage.User -> {
                     val dbId = message.dbMessageId ?: Long.MAX_VALUE
                     if (dbId > historySummaryUpTo) {
-                        add(ChatTurn("user", Attachments.combineUserContent(message.text, message.attachments)))
+                        add(ChatTurn("user", buildUserContent(message)))
                     }
                 }
                 is UiMessage.Assistant -> {
@@ -429,7 +458,7 @@ class ChatSession(
                 val sources = searchWeb(trimmed)
                 assistant.sources = sources
                 val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt, webSources = sources))
-                runReply(assistant, wasTemporary, convId, assistantRowId, prompt, rawPrefix = "")
+                runReply(assistant, wasTemporary, convId, assistantRowId, prompt, rawPrefix = "", imagePaths = collectImagePaths())
             } catch (cancelled: CancellationException) {
                 streaming = false
                 throw cancelled
@@ -471,7 +500,7 @@ class ChatSession(
                 val sources = searchWeb(query)
                 fresh.sources = sources
                 val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt, webSources = sources))
-                runReply(fresh, wasTemporary, convId, rowId, prompt, rawPrefix = "")
+                runReply(fresh, wasTemporary, convId, rowId, prompt, rawPrefix = "", imagePaths = collectImagePaths())
             } catch (cancelled: CancellationException) {
                 streaming = false
                 throw cancelled
@@ -515,7 +544,7 @@ class ChatSession(
                 val sources = searchWeb(trimmed)
                 fresh.sources = sources
                 val prompt = controller.engine.buildPrompt(buildTurns(systemPrompt, webSources = sources))
-                runReply(fresh, wasTemporary, convId, rowId, prompt, rawPrefix = "")
+                runReply(fresh, wasTemporary, convId, rowId, prompt, rawPrefix = "", imagePaths = collectImagePaths())
             } catch (cancelled: CancellationException) {
                 streaming = false
                 throw cancelled
@@ -543,7 +572,7 @@ class ChatSession(
                 val prompt = controller.engine.buildPrompt(turns) + prefix
                 assistant.phase = AssistantPhase.Answering
                 assistant.truncated = false
-                runReply(assistant, wasTemporary, convId, assistant.dbMessageId, prompt, rawPrefix = prefix)
+                runReply(assistant, wasTemporary, convId, assistant.dbMessageId, prompt, rawPrefix = prefix, imagePaths = collectImagePaths())
             } catch (cancelled: CancellationException) {
                 streaming = false
                 throw cancelled
@@ -563,6 +592,7 @@ class ChatSession(
         rowId: Long?,
         prompt: String,
         rawPrefix: String,
+        imagePaths: List<String> = emptyList(),
     ) {
         val settingsSnapshot = settings
         val raw = StringBuilder(rawPrefix)
@@ -608,6 +638,9 @@ class ChatSession(
         // Bring the newly started answer into view before it grows.
         followRequests.tryEmit(Unit)
         try {
+            if (imagePaths.isNotEmpty() && !controller.engine.hasProjector) {
+                throw IllegalStateException(appContext.getString(R.string.vision_not_available))
+            }
             controller.engine.generate(
                 prompt,
                 GenerationParams(
@@ -619,6 +652,7 @@ class ChatSession(
                     repeatPenalty = settingsSnapshot.repeatPenalty,
                     seed = settingsSnapshot.seed,
                 ),
+                imagePaths = imagePaths,
             ).collect { piece ->
                 if (firstPiece) {
                     assistant.thinkSecs = (System.nanoTime() - started) / 1_000_000_000f

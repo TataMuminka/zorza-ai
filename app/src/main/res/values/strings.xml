@@ -196,7 +196,7 @@
     <string name="attachment_limit">You can attach up to 4 files to one message</string>
     <string name="attachment_too_large">The file is too large (limit 15 MB)</string>
     <string name="attachment_no_text">No text could be extracted from the file</string>
-    <string name="attachment_unsupported">Unsupported file type (text files and PDF only)</string>
+    <string name="attachment_unsupported">Unsupported file type (text files, PDF and images)</string>
     <string name="attachment_remove">Remove attachment</string>
     <string name="web_test_button">Test connection</string>
     <string name="web_testing">Testing…</string>
@@ -213,4 +213,10 @@
     <string name="tools_title">Web search</string>
     <string name="web_settings_button">Search settings</string>
     <string name="web_sheet_no_key">No API key</string>
+    <string name="mmproj_label">Vision projector (mmproj)</string>
+    <string name="mmproj_none">None (text only)</string>
+    <string name="mmproj_pick">Pick mmproj</string>
+    <string name="mmproj_clear">Clear</string>
+    <string name="mmproj_hint">Optional .gguf mmproj file for vision models (image understanding). Download the matching mmproj from the same model repository.</string>
+    <string name="vision_not_available">Images require a vision model with an mmproj projector selected in Settings → Model</string>
 </resources>

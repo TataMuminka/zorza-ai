@@ -369,7 +369,7 @@ fun HomeScreen(
                     onWebMenu = { showWebMenu = true },
                     pendingAttachments = session.pendingAttachments,
                     onAttach = {
-                        attachLauncher.launch(arrayOf("text/*", "application/pdf", "application/json", "application/xml", "*/*"))
+                        attachLauncher.launch(arrayOf("text/*", "application/pdf", "application/json", "application/xml", "image/*", "*/*"))
                     },
                     onRemoveAttachment = { attachment -> session.pendingAttachments.remove(attachment) },
                 )
@@ -668,7 +668,11 @@ private fun UserBubble(
         ) {
             attachments.forEach { attachment ->
                 Text(
-                    text = (if (attachment.kind == "pdf") "PDF · " else "") + attachment.name,
+                    text = when (attachment.kind) {
+                                    "pdf" -> "PDF · "
+                                    "image" -> "IMG · "
+                                    else -> ""
+                                } + attachment.name,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(scheme.surfaceContainerHigh)
@@ -1111,7 +1115,11 @@ private fun Composer(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = (if (attachment.kind == "pdf") "PDF · " else "") + attachment.name,
+                                text = when (attachment.kind) {
+                        "pdf" -> "PDF · "
+                        "image" -> "IMG · "
+                        else -> ""
+                    } + attachment.name,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = scheme.onSurface,
                                 maxLines = 1,

@@ -193,7 +193,7 @@
     <string name="attachment_limit">Można dołączyć maksymalnie 4 pliki do wiadomości</string>
     <string name="attachment_too_large">Plik jest za duży (limit 15 MB)</string>
     <string name="attachment_no_text">Nie udało się odczytać tekstu z pliku</string>
-    <string name="attachment_unsupported">Nieobsługiwany typ pliku (obsługiwane: pliki tekstowe i PDF)</string>
+    <string name="attachment_unsupported">Nieobsługiwany typ pliku (obsługiwane: pliki tekstowe, PDF i obrazy)</string>
     <string name="attachment_remove">Usuń załącznik</string>
     <string name="web_test_button">Testuj połączenie</string>
     <string name="web_testing">Testowanie…</string>
@@ -210,4 +210,10 @@
     <string name="tools_title">Wyszukiwanie w internecie</string>
     <string name="web_settings_button">Ustawienia wyszukiwania</string>
     <string name="web_sheet_no_key">Brak klucza API</string>
+    <string name="mmproj_label">Projektor wizji (mmproj)</string>
+    <string name="mmproj_none">Brak (tylko tekst)</string>
+    <string name="mmproj_pick">Wybierz mmproj</string>
+    <string name="mmproj_clear">Usuń</string>
+    <string name="mmproj_hint">Opcjonalny plik .gguf mmproj dla modeli wizyjnych (zrozumienie obrazów). Pobierz pasujący mmproj z tego samego repozytorium modelu.</string>
+    <string name="vision_not_available">Obrazy wymagają modelu wizyjnego z wybranym projektorem mmproj w Ustawieniach → Model</string>
 </resources>

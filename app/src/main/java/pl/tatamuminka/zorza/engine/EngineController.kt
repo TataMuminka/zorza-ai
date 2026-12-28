@@ -29,6 +29,7 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
     private var loadedGpuOffload: Boolean = false
     private var loadedThreads: Int = 0
     private var loadedKvQuantized: Boolean = true
+    private var loadedMmproj: String? = null
 
     /**
      * Called (and awaited) before the native session is unloaded or replaced.
@@ -56,10 +57,10 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         loadedGpuOffload = false
         Log.w("ZorzaEngine", "falling back to CPU after GPU failure")
         DiagLog.add("GPU generation failed - falling back to CPU")
-        load(scope, path, loadedContextSize, gpuOffload = false, threadsSetting = loadedThreads, kvQuantized = loadedKvQuantized, force = true)
+        load(scope, path, loadedContextSize, gpuOffload = false, threadsSetting = loadedThreads, kvQuantized = loadedKvQuantized, force = true, mmprojPath = loadedMmproj)
     }
 
-    fun load(scope: CoroutineScope, path: String?, contextSize: Int = 2048, gpuOffload: Boolean = false, threadsSetting: Int = 0, kvQuantized: Boolean = true, force: Boolean = false) {
+    fun load(scope: CoroutineScope, path: String?, contextSize: Int = 2048, gpuOffload: Boolean = false, threadsSetting: Int = 0, kvQuantized: Boolean = true, force: Boolean = false, mmprojPath: String? = null) {
         val current = _status.value
         val gpuBlocked = gpuOffload && LlamaEngine.isGpuBlocked()
         val useGpu = gpuOffload && !gpuBlocked
@@ -94,13 +95,14 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         // context-size or GPU-offload changes require a reload.
         if (!force && current is ModelStatus.Ready && current.path == path && engine.isLoaded &&
             loadedContextSize == contextSize && loadedGpuOffload == useGpu &&
-            loadedThreads == threadsSetting && loadedKvQuantized == kvQuantized
+            loadedThreads == threadsSetting && loadedKvQuantized == kvQuantized && loadedMmproj == mmprojPath
         ) {
             return
         }
         if (!force && current is ModelStatus.Loading && current.path == path &&
             loadedContextSize == contextSize && loadedGpuOffload == useGpu &&
             loadedThreads == threadsSetting && loadedKvQuantized == kvQuantized &&
+            loadedMmproj == mmprojPath &&
             loadJob?.isActive == true
         ) {
             return
@@ -111,6 +113,7 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
         loadedGpuOffload = useGpu
         loadedThreads = threadsSetting
         loadedKvQuantized = kvQuantized
+        loadedMmproj = mmprojPath
         DiagLog.add("load start: ctx=$contextSize, gpuRequested=$gpuOffload, gpuUsed=$useGpu, threads=${LlamaEngine.defaultThreads()}")
         _status.value = ModelStatus.Loading(path)
         loadJob = scope.launch(Dispatchers.IO) {
@@ -144,6 +147,11 @@ class EngineController(val engine: LlamaEngine = LlamaEngine()) {
             if (!useGpu) ok = tryLoad(0)
             if (seq != loadSeq) return@launch
             gpuActive = if (useGpu) gpuOk else false
+            if (ok && !mmprojPath.isNullOrBlank()) {
+                val projectorOk = runCatching { engine.loadProjector(mmprojPath, threads) }.getOrDefault(false)
+                DiagLog.add(if (projectorOk) "vision projector loaded: ${mmprojPath.substringAfterLast('/')}" else "vision projector FAILED: ${mmprojPath.substringAfterLast('/')}")
+                Log.i("ZorzaEngine", "mmproj loaded=$projectorOk")
+            }
             if (ok) {
                 Log.i("ZorzaEngine", "model loaded, gpuActive=$gpuActive")
                 DiagLog.add("model loaded: gpuActive=$gpuActive")

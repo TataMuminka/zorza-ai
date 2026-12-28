@@ -103,6 +103,7 @@ fun SettingsScreen(
     settings: AppSettings,
     onBack: () -> Unit,
     onModelPath: (String?) -> Unit,
+    onMmprojPath: (String?) -> Unit,
     onContextSize: (Int) -> Unit,
     onMaxTokens: (Int) -> Unit,
     onThemeMode: (ThemeModePref) -> Unit,
@@ -204,7 +205,9 @@ fun SettingsScreen(
             CollapsibleSection(title = stringResource(R.string.section_model)) {
                 ModelContent(
                     modelPath = settings.modelPath,
+                    mmprojPath = settings.mmprojPath,
                     onModelPath = onModelPath,
+                    onMmprojPath = onMmprojPath,
                     onOpenModelManager = onOpenModelManager,
                 )
             }
@@ -583,51 +586,34 @@ private fun SliderRow(
 @Composable
 private fun ModelContent(
     modelPath: String?,
+    mmprojPath: String?,
     onModelPath: (String?) -> Unit,
+    onMmprojPath: (String?) -> Unit,
     onOpenModelManager: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            busy = true
-            scope.launch {
-                val imported = withContext(Dispatchers.IO) {
-                    runCatching {
-                        // Sanitize the display name: a malicious DocumentsProvider
-                        // could return "../zorza.db" to escape the models directory.
-                        val rawName = queryDisplayName(context, uri)?.let { File(it).name }.orEmpty()
-                        val safeName = rawName.takeIf {
-                            it.isNotBlank() && it != "." && it != ".." && it.endsWith(".gguf", ignoreCase = true)
-                        } ?: "model.gguf"
-                        val dir = File(context.filesDir, "models").apply { mkdirs() }
-                        val target = File(dir, safeName)
-                        if (target.canonicalPath != File(dir.canonicalFile, safeName).path) {
-                            error("Invalid file name")
-                        }
-                        val stream = context.contentResolver.openInputStream(uri)
-                            ?: error("Cannot open the selected file")
-                        val tmp = File(dir, safeName + ".import.part")
-                        stream.use { input ->
-                            tmp.outputStream().use { output -> input.copyTo(output) }
-                        }
-                        if (target.exists()) target.delete()
-                        if (!tmp.renameTo(target)) {
-                            tmp.delete()
-                            error("Cannot save the imported file")
-                        }
-                        target.absolutePath
-                    }.getOrNull()
-                }
-                busy = false
-                if (imported != null) {
-                    onModelPath(imported)
-                } else {
-                    Toast.makeText(context, R.string.model_import_failed, Toast.LENGTH_SHORT).show()
-                }
+
+    fun importAndApply(uri: Uri?, apply: (String) -> Unit) {
+        if (uri == null) return
+        busy = true
+        scope.launch {
+            val imported = withContext(Dispatchers.IO) { importGguf(context, uri) }
+            busy = false
+            if (imported != null) {
+                apply(imported)
+            } else {
+                Toast.makeText(context, R.string.model_import_failed, Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        importAndApply(uri) { onModelPath(it) }
+    }
+    val mmprojPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        importAndApply(uri) { onMmprojPath(it) }
     }
     val scheme = MaterialTheme.colorScheme
     Text(
@@ -655,6 +641,34 @@ private fun ModelContent(
     OutlinedButton(onClick = onOpenModelManager, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.model_manager))
     }
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    Text(
+        text = stringResource(R.string.mmproj_label),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Text(
+        text = mmprojPath?.let { File(it).name } ?: stringResource(R.string.mmproj_none),
+        style = MaterialTheme.typography.bodyMedium,
+        color = scheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { mmprojPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+            Text(stringResource(R.string.mmproj_pick))
+        }
+        if (mmprojPath != null) {
+            TextButton(onClick = { onMmprojPath(null) }, enabled = !busy) {
+                Text(stringResource(R.string.mmproj_clear))
+            }
+        }
+    }
+    Text(
+        text = stringResource(R.string.mmproj_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = scheme.onSurfaceVariant,
+    )
     if (busy) {
         Text(
             text = stringResource(R.string.model_copying),
@@ -663,6 +677,30 @@ private fun ModelContent(
         )
     }
 }
+
+/** Copies a GGUF file picked via SAF into files/models with a sanitized name. */
+private fun importGguf(context: Context, uri: Uri): String? = runCatching {
+    // Sanitize the display name: a malicious DocumentsProvider could return
+    // "../zorza.db" to escape the models directory.
+    val rawName = queryDisplayName(context, uri)?.let { File(it).name }.orEmpty()
+    val safeName = rawName.takeIf {
+        it.isNotBlank() && it != "." && it != ".." && it.endsWith(".gguf", ignoreCase = true)
+    } ?: "model.gguf"
+    val dir = File(context.filesDir, "models").apply { mkdirs() }
+    val target = File(dir, safeName)
+    if (target.canonicalPath != File(dir.canonicalFile, safeName).path) {
+        error("Invalid file name")
+    }
+    val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open the selected file")
+    val tmp = File(dir, safeName + ".import.part")
+    stream.use { input -> tmp.outputStream().use { output -> input.copyTo(output) } }
+    if (target.exists()) target.delete()
+    if (!tmp.renameTo(target)) {
+        tmp.delete()
+        error("Cannot save the imported file")
+    }
+    target.absolutePath
+}.getOrNull()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

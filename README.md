@@ -31,13 +31,17 @@ Implemented (version 1.29):
   sheet allows turning it off, choosing a provider and running a connection test.
 - **Attachments (stage 5.1)** — text/code files and PDFs are extracted locally, stored with the
   message (database v6) and added to the prompt as clearly marked user data with size limits.
+- **Images / vision (stage 5.2, experimental)** — image attachments (jpg/png/webp/gif/bmp) with a
+  vision model + `mmproj` projector selected in Settings → Model (libmtmd from llama.cpp). Image
+  inference on CPU is slow; models with custom rope (M-RoPE) or exotic architectures may not work
+  yet. Exported JSON omits image files.
 - **Two flavours** — `full` (INTERNET permission) and `offline` (no network permission at all;
   models are imported from files, web search hidden).
 - **UI** — dark theme by default, five colour palettes, Material You, AMOLED, animated aurora
   background and orb, collapsible settings, Polish/English UI from the system language.
 
-Planned: vision models via `mmproj` (stage 5.2), voice input/output (stage 6), remote providers
-(stage 7), F-Droid / public distribution polish (stage 8).
+Planned: voice input/output (stage 6), remote providers (stage 7), F-Droid polish and further
+vision testing (stage 8).
 
 ## Requirements
 

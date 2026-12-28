@@ -43,7 +43,7 @@ object ChatExport {
                     truncated = it.truncated,
                     thinkText = it.thinkText,
                     sources = WebSources.decode(it.sources).takeIf { list -> list.isNotEmpty() },
-                    attachments = Attachments.decode(it.attachments).takeIf { list -> list.isNotEmpty() },
+                    attachments = Attachments.decode(it.attachments).filter { a -> a.kind != "image" }.takeIf { list -> list.isNotEmpty() },
                 )
             },
         )

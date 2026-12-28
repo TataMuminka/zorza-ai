@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val activeModelPath = session.conversationModelPath ?: settings.modelPath
-            LaunchedEffect(activeModelPath, settings.contextSize, settings.gpuOffload, settings.threads, settings.quantizedKv) {
+            LaunchedEffect(activeModelPath, settings.contextSize, settings.gpuOffload, settings.threads, settings.quantizedKv, settings.mmprojPath) {
                 // GPU capability probing touches native backends; keep it off the main thread.
                 withContext(Dispatchers.IO) {
                     controller.load(
@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                         gpuOffload = settings.gpuOffload,
                         threadsSetting = settings.threads,
                         kvQuantized = settings.quantizedKv,
+                        mmprojPath = settings.mmprojPath,
                     )
                 }
             }
@@ -143,6 +144,7 @@ class MainActivity : ComponentActivity() {
                                 settings = settings,
                                 onBack = { screenName = Screen.HOME.name },
                                 onModelPath = { path -> scope.launch { repository.setModelPath(path) } },
+                                onMmprojPath = { path -> scope.launch { repository.setMmprojPath(path) } },
                                 onContextSize = { value -> scope.launch { repository.setContextSize(value) } },
                                 onMaxTokens = { value -> scope.launch { repository.setMaxTokens(value) } },
                                 onThemeMode = { value -> scope.launch { repository.setThemeMode(value) } },

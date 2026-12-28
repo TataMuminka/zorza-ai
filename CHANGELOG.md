@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.30 — 2026-12-28
+
+- Etap 5.2: obrazy / multimodalność przez mmproj (libmtmd z llama.cpp v1.1.1).
+  - Źródła tools/mtmd (MIT) pobrane z upstreamu do third_party/llama.cpp/tools/mtmd i wbudowane w budowę natywną (wideo wyłączone).
+  - JNI: ładowanie projektora mmproj (tylko wizja), generacja z obrazami (markery `<__media__>`, tokenizacja i ewaluacja chunków przez mtmd, limit 4 obrazów, limit 25 MB/plik, sprawdzanie rozmiaru kontekstu).
+  - Ustawienia → Model: wybór pliku „Projektor wizji (mmproj)” (.gguf); ładowany razem z modelem, status w logu diagnostycznym.
+  - Załączniki obrazów (jpg/png/webp/gif/bmp): kopiowane do prywatnego katalogu aplikacji, wyświetlane jako „IMG · nazwa”, trafiają do promptu jako media markers + tekstowa lista nazw; bez mmproj pokazywany jest czytelny komunikat.
+  - Eksport JSON pomija pliki obrazów (pozostałe załączniki bez zmian).
+  - Repozytorium upublicznione (README EN, informacja o wczesnej fazie); wydanie v1.29 opublikowane na GitHub Releases.
+  - Wersja 1.30, versionCode 40.
+
 ## 1.29 — 2026-12-28
 
 - Kompozer w stylu Kelivo: pole tekstowe na górze, pod nim osobny pasek narzędzi (chip „Sieć”, „+”, po prawej przycisk wysyłania) — miejsce na kolejne narzędzia w przyszłości.

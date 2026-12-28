@@ -38,6 +38,12 @@ class LlamaEngine {
     @Volatile
     private var handle: Long = 0L
 
+    @Volatile
+    private var projectorLoaded: Boolean = false
+
+    /** True when an mmproj vision projector is attached to the current model. */
+    val hasProjector: Boolean get() = projectorLoaded
+
     // Serializes generations: a new generation waits until the previous one
     // has fully finished its native cleanup (stop flag, finally block).
     private val genMutex = Mutex()
@@ -47,6 +53,7 @@ class LlamaEngine {
     @Synchronized
     fun load(modelPath: String, config: EngineConfig = EngineConfig()): Boolean {
         unload()
+        projectorLoaded = false
         val loaded = LlamaBridge.nativeLoadModel(
             modelPath,
             config.contextSize,
@@ -63,7 +70,18 @@ class LlamaEngine {
     fun unload() {
         val current = handle
         handle = 0L
+        projectorLoaded = false
         if (current != 0L) LlamaBridge.nativeFreeModel(current)
+    }
+
+    /** Loads the mmproj vision projector for the current model (requires a vision model). */
+    @Synchronized
+    fun loadProjector(mmprojPath: String, threads: Int): Boolean {
+        val h = handle
+        if (h == 0L) return false
+        val ok = runCatching { LlamaBridge.nativeInitMtmd(h, mmprojPath, threads) }.getOrDefault(false)
+        projectorLoaded = ok
+        return ok
     }
 
     fun modelDesc(): String? = handle.takeIf { it != 0L }?.let { LlamaBridge.nativeModelDesc(it) }
@@ -91,21 +109,41 @@ class LlamaEngine {
     }
 
     /** Streams generated text pieces. Cancelling the collector stops generation. */
-    fun generate(prompt: String, params: GenerationParams = GenerationParams()): Flow<String> = flow {
+    fun generate(
+        prompt: String,
+        params: GenerationParams = GenerationParams(),
+        imagePaths: List<String> = emptyList(),
+    ): Flow<String> = flow {
         genMutex.withLock {
             val h = handle
             check(h != 0L) { "Model not loaded" }
-            val started = LlamaBridge.nativeStartGeneration(
-                h,
-                prompt,
-                params.maxTokens,
-                params.temperature,
-                params.topK,
-                params.topP,
-                params.minP,
-                params.repeatPenalty,
-                params.seed,
-            )
+            val started = if (imagePaths.isEmpty()) {
+                LlamaBridge.nativeStartGeneration(
+                    h,
+                    prompt,
+                    params.maxTokens,
+                    params.temperature,
+                    params.topK,
+                    params.topP,
+                    params.minP,
+                    params.repeatPenalty,
+                    params.seed,
+                )
+            } else {
+                check(projectorLoaded) { "Vision projector not loaded" }
+                LlamaBridge.nativeStartGenerationWithImages(
+                    h,
+                    prompt,
+                    imagePaths.toTypedArray(),
+                    params.maxTokens,
+                    params.temperature,
+                    params.topK,
+                    params.topP,
+                    params.minP,
+                    params.repeatPenalty,
+                    params.seed,
+                )
+            }
             check(started) { "Generation failed to start" }
             try {
                 while (true) {

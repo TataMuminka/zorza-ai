@@ -51,4 +51,19 @@ internal object LlamaBridge {
     external fun nativeSupportsGpuOffload(): Boolean
 
     external fun nativeCpuSupported(): Boolean
+
+    external fun nativeInitMtmd(handle: Long, mmprojPath: String, nThreads: Int): Boolean
+
+    external fun nativeStartGenerationWithImages(
+        handle: Long,
+        prompt: String,
+        imagePaths: Array<String>,
+        maxTokens: Int,
+        temperature: Float,
+        topK: Int,
+        topP: Float,
+        minP: Float,
+        repeatPenalty: Float,
+        seed: Int,
+    ): Boolean
 }

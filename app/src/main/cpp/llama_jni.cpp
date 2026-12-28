@@ -26,6 +26,8 @@
 
 #include "llama.h"
 #include "ggml-backend.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
 
 #define TAG "ZorzaLlama"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -36,6 +38,7 @@ namespace {
 struct Session {
     llama_model * model = nullptr;
     llama_context * ctx = nullptr;
+    mtmd_context * mctx = nullptr;
     const llama_vocab * vocab = nullptr;
     llama_sampler * sampler = nullptr;
     int n_ctx = 0;
@@ -51,6 +54,10 @@ struct Session {
     std::mutex mutex;
 
     ~Session() {
+        if (mctx != nullptr) {
+            mtmd_free(mctx);
+            mctx = nullptr;
+        }
         if (sampler != nullptr) {
             llama_sampler_free(sampler);
             sampler = nullptr;
@@ -631,6 +638,194 @@ Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeCpuSupported(JNIEnv * /*env*/
 #else
     return JNI_TRUE;
 #endif
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeInitMtmd(JNIEnv * env, jobject /*thiz*/, jlong handle, jstring jmmproj, jint n_threads) {
+    try {
+        ensure_backend();
+        auto s = session_from(handle);
+        if (!s) return JNI_FALSE;
+        const std::string path = jstring_to_string(env, jmmproj);
+        std::lock_guard<std::mutex> lock(s->mutex);
+        if (s->mctx != nullptr) {
+            mtmd_free(s->mctx);
+            s->mctx = nullptr;
+        }
+        mtmd_context_params params = mtmd_context_params_default();
+        params.use_gpu = false;
+        params.n_threads = n_threads;
+        params.print_timings = false;
+        params.warmup = false;
+        mtmd_context * m = mtmd_init_from_file(path.c_str(), s->model, params);
+        if (m == nullptr) {
+            LOGE("mtmd init failed: %s", path.c_str());
+            return JNI_FALSE;
+        }
+        if (!mtmd_support_vision(m)) {
+            LOGE("mtmd projector has no vision support: %s", path.c_str());
+            mtmd_free(m);
+            return JNI_FALSE;
+        }
+        s->mctx = m;
+        LOGI("mtmd vision projector loaded: %s", path.c_str());
+        return JNI_TRUE;
+    } catch (const std::exception & e) {
+        LOGE("mtmd init exception: %s", e.what());
+        return JNI_FALSE;
+    } catch (...) {
+        LOGE("mtmd init unknown exception");
+        return JNI_FALSE;
+    }
+}
+
+static jboolean zorza_start_generation_images_impl(
+        JNIEnv * env, jobject /*thiz*/, jlong handle, jstring jprompt, jobjectArray jpaths,
+        jint max_tokens, jfloat temperature, jint top_k, jfloat top_p, jfloat min_p, jfloat repeat_penalty,
+        jint seed) {
+    auto s = session_from(handle);
+    if (!s) return JNI_FALSE;
+    const std::string prompt = jstring_to_string(env, jprompt);
+    const jsize n_images = jpaths != nullptr ? env->GetArrayLength(jpaths) : 0;
+    if (n_images <= 0 || n_images > 4) return JNI_FALSE;
+
+    std::vector<std::vector<unsigned char>> buffers;
+    buffers.reserve(static_cast<size_t>(n_images));
+    for (jsize i = 0; i < n_images; i++) {
+        auto jpath = static_cast<jstring>(env->GetObjectArrayElement(jpaths, i));
+        const std::string path = jstring_to_string(env, jpath);
+        if (jpath != nullptr) env->DeleteLocalRef(jpath);
+        FILE * f = fopen(path.c_str(), "rb");
+        if (f == nullptr) {
+            LOGE("image open failed: %s", path.c_str());
+            return JNI_FALSE;
+        }
+        std::vector<unsigned char> buf;
+        unsigned char tmp[65536];
+        size_t got;
+        while ((got = fread(tmp, 1, sizeof(tmp), f)) > 0) {
+            buf.insert(buf.end(), tmp, tmp + got);
+            if (buf.size() > 25u * 1024u * 1024u) {
+                fclose(f);
+                LOGE("image too large: %s", path.c_str());
+                return JNI_FALSE;
+            }
+        }
+        fclose(f);
+        if (buf.empty()) return JNI_FALSE;
+        buffers.push_back(std::move(buf));
+    }
+
+    std::lock_guard<std::mutex> lock(s->mutex);
+    if (s->mctx == nullptr) {
+        LOGE("multimodal prompt requested but no mmproj projector is loaded");
+        s->finish_reason.store(2);
+        return JNI_FALSE;
+    }
+    s->generating.store(false);
+    s->stop.store(false);
+    s->abort.store(false);
+    free_sampler(s.get());
+    s->pending_bytes.clear();
+
+    const int max_allowed = s->n_ctx > 128 ? s->n_ctx - 64 : 64;
+    int effective_max = max_tokens;
+    if (effective_max > max_allowed) effective_max = max_allowed;
+    if (effective_max < 16) effective_max = 16;
+
+    mtmd_helper_init_opt opt = mtmd_helper_init_opt_default();
+    std::vector<mtmd_bitmap *> bitmaps;
+    bitmaps.reserve(buffers.size());
+    auto cleanup_bitmaps = [&bitmaps]() {
+        for (mtmd_bitmap * b : bitmaps) {
+            if (b != nullptr) mtmd_bitmap_free(b);
+        }
+        bitmaps.clear();
+    };
+    for (auto & buf : buffers) {
+        mtmd_helper_bitmap_wrapper wrapper = mtmd_helper_bitmap_init_from_buf(s->mctx, buf.data(), buf.size(), false, opt);
+        if (wrapper.bitmap == nullptr) {
+            cleanup_bitmaps();
+            LOGE("image decode failed (unsupported format?)");
+            return JNI_FALSE;
+        }
+        bitmaps.push_back(wrapper.bitmap);
+    }
+    mtmd_input_text input;
+    input.text = prompt.c_str();
+    input.text_len = prompt.size();
+    input.add_special = true;
+    input.parse_special = true;
+    mtmd_input_chunks * chunks = mtmd_input_chunks_init();
+    if (chunks == nullptr) {
+        cleanup_bitmaps();
+        return JNI_FALSE;
+    }
+    int rc = mtmd_tokenize(s->mctx, chunks, &input, bitmaps.data(), bitmaps.size());
+    cleanup_bitmaps();
+    if (rc != 0) {
+        mtmd_input_chunks_free(chunks);
+        LOGE("mtmd_tokenize failed: %d", rc);
+        return JNI_FALSE;
+    }
+    const size_t n_tokens = mtmd_helper_get_n_tokens(chunks);
+    if (static_cast<int>(n_tokens) + effective_max > s->n_ctx) {
+        LOGE("multimodal prompt too large: tokens=%zu, n_ctx=%d, max_tokens=%d", n_tokens, s->n_ctx, effective_max);
+        mtmd_input_chunks_free(chunks);
+        s->finish_reason.store(2);
+        return JNI_FALSE;
+    }
+    llama_memory_clear(llama_get_memory(s->ctx), true);
+    llama_pos new_n_past = 0;
+    const int64_t started_us = llama_time_us();
+    rc = mtmd_helper_eval_chunks(s->mctx, s->ctx, chunks, 0, 0, 256, true, &new_n_past);
+    mtmd_input_chunks_free(chunks);
+    if (rc != 0) {
+        LOGE("mtmd eval failed: %d", rc);
+        s->finish_reason.store(2);
+        return JNI_FALSE;
+    }
+    const int64_t elapsed = llama_time_us() - started_us;
+    LOGI("multimodal prompt evaluated: tokens=%zu, images=%d, %.2f s, n_past=%d",
+         n_tokens, static_cast<int>(n_images), elapsed / 1e6, static_cast<int>(new_n_past));
+
+    s->cached_tokens.clear();
+    s->n_past.store(new_n_past);
+    const uint32_t useed = seed < 0 ? LLAMA_DEFAULT_SEED : static_cast<uint32_t>(seed);
+    s->sampler = build_sampler(s, temperature, top_k, top_p, min_p, repeat_penalty, useed);
+    if (s->sampler == nullptr) return JNI_FALSE;
+    s->generated.store(0);
+    s->max_tokens.store(effective_max);
+    s->finish_reason.store(0);
+    s->generating.store(true);
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_pl_tatamuminka_zorza_engine_LlamaBridge_nativeStartGenerationWithImages(
+        JNIEnv * env, jobject thiz, jlong handle, jstring jprompt, jobjectArray jpaths,
+        jint max_tokens, jfloat temperature, jint top_k, jfloat top_p, jfloat min_p, jfloat repeat_penalty,
+        jint seed) {
+    try {
+        return zorza_start_generation_images_impl(env, thiz, handle, jprompt, jpaths, max_tokens,
+                                                  temperature, top_k, top_p, min_p, repeat_penalty, seed);
+    } catch (const std::exception & e) {
+        LOGE("start images exception: %s", e.what());
+        auto s = session_from(handle);
+        if (s) {
+            s->generating.store(false);
+            s->finish_reason.store(3);
+        }
+        return JNI_FALSE;
+    } catch (...) {
+        LOGE("start images unknown exception");
+        auto s = session_from(handle);
+        if (s) {
+            s->generating.store(false);
+            s->finish_reason.store(3);
+        }
+        return JNI_FALSE;
+    }
 }
 
 // --- exception-safe JNI entry points -------------------------------------

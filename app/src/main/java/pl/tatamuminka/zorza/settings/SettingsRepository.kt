@@ -38,6 +38,7 @@ class SettingsRepository(context: Context) {
                 softness = prefs[Keys.SOFTNESS] ?: 90f,
                 reduceMotion = prefs[Keys.REDUCE_MOTION] ?: false,
                 modelPath = prefs[Keys.MODEL_PATH]?.takeIf { it.isNotBlank() },
+                mmprojPath = prefs[Keys.MMPROJ_PATH]?.takeIf { it.isNotBlank() },
                 contextSize = (prefs[Keys.CONTEXT_SIZE] ?: 2048).coerceIn(1024, 16384),
                 maxTokens = (prefs[Keys.MAX_TOKENS] ?: 1024).coerceIn(128, 4096),
                 defaultSystemPrompt = prefs[Keys.DEFAULT_SYSTEM_PROMPT] ?: "",
@@ -77,6 +78,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setModelPath(value: String?) = store.edit {
         if (value.isNullOrBlank()) it.remove(Keys.MODEL_PATH) else it[Keys.MODEL_PATH] = value
+    }
+
+    suspend fun setMmprojPath(value: String?) = store.edit {
+        if (value.isNullOrBlank()) it.remove(Keys.MMPROJ_PATH) else it[Keys.MMPROJ_PATH] = value
     }
 
     suspend fun setContextSize(value: Int) = store.edit { it[Keys.CONTEXT_SIZE] = value.coerceIn(1024, 16384) }
@@ -146,6 +151,7 @@ class SettingsRepository(context: Context) {
         val SOFTNESS = floatPreferencesKey("anim_softness")
         val REDUCE_MOTION = booleanPreferencesKey("anim_reduce")
         val MODEL_PATH = stringPreferencesKey("model_path")
+        val MMPROJ_PATH = stringPreferencesKey("mmproj_path")
         val CONTEXT_SIZE = intPreferencesKey("context_size")
         val MAX_TOKENS = intPreferencesKey("max_tokens")
         val DEFAULT_SYSTEM_PROMPT = stringPreferencesKey("default_system_prompt")
