@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.31 — 2026-12-28
+
+- Górny pasek czatu: obok przycisku „nowa rozmowa” (+) po prawej stronie dodana ikona zębatki otwierająca Ustawienia.
+- Wersja 1.31, versionCode 41.
+
 ## 1.30 — 2026-12-28
 
 - Etap 5.2: obrazy / multimodalność przez mmproj (libmtmd z llama.cpp v1.1.1).

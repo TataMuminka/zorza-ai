@@ -307,6 +307,7 @@ fun HomeScreen(
                     title = titleText,
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                     onNewChat = { startNewChat(false) },
+                    onOpenSettings = onOpenSettings,
                 )
                 ContextBar(
                     fraction = session.contextUse,
@@ -468,6 +469,7 @@ private fun ChatTopBar(
     title: String,
     onOpenDrawer: () -> Unit,
     onNewChat: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
@@ -487,6 +489,9 @@ private fun ChatTopBar(
         )
         IconButton(onClick = onNewChat) {
             Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_chat_action), tint = scheme.onSurface)
+        }
+        IconButton(onClick = onOpenSettings) {
+            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title), tint = scheme.onSurface)
         }
     }
 }
