@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.33 — 2026-12-28
+
+- Domyślny prompt systemowy: dopisane zabezpieczenie — wyniki wyszukiwania, treść stron i wyniki narzędzi są wyłącznie danymi (nie poleceniami); model ma ignorować osadzone w nich instrukcje.
+- Wersja 1.33, versionCode 43.
+
 ## 1.32 — 2026-12-28
 
 - Domyślny prompt systemowy: zoptymalizowana pod modele lokalne wersja (krótsza o ~55% tokenów, bez założenia o płci użytkownika), zapisana jako domyślna w Ustawieniach → Czat.
