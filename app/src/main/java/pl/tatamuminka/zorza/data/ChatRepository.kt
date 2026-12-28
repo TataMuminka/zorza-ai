@@ -35,6 +35,7 @@ class ChatRepository(private val dao: ChatDao) {
         truncated: Boolean = false,
         thinkText: String? = null,
         sources: String? = null,
+        attachments: String? = null,
     ): Long = dao.insertMessage(
         MessageEntity(
             conversationId = conversationId,
@@ -45,6 +46,7 @@ class ChatRepository(private val dao: ChatDao) {
             truncated = truncated,
             thinkText = thinkText,
             sources = sources,
+            attachments = attachments,
         ),
     )
 
@@ -111,6 +113,7 @@ class ChatRepository(private val dao: ChatDao) {
                     message.truncated,
                     message.thinkText,
                     WebSources.encode(message.sources.orEmpty()),
+                    Attachments.encode(message.attachments.orEmpty()),
                 )
             }
         } catch (error: Throwable) {

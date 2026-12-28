@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.25 — 2026-12-28
+
+- Etap 5 (część 1): załączniki tekstowe i PDF.
+  - Przycisk „+” w polu wiadomości otwiera wybór plików: pliki tekstowe (txt, md, json, csv, kod itd.) oraz PDF. Do wiadomości można dołączyć do 4 plików (limit 15 MB/plik); chipy z możliwością usunięcia siedzą nad polem tekstowym.
+  - PDF: wbudowany lekki ekstraktor tekstu (strumienie surowe i FlateDecode, operatory Tj/TJ, heksowe stringi UTF-16BE, pomijanie obrazów). Ograniczenie: brak dekodowania ToUnicode/CMap — tekst z części PDF-ów z niestandardowymi czcionkami może być niepełny.
+  - Treść załączników trafia do promptu w oznaczonym bloku jako dane użytkownika (ochrona przed wstrzyknięciem poleceń z plików), z limitami 4000 znaków/plik i 8000 znaków łącznie; przechowywane w wiadomości (DB v6, kolumna attachments), eksportowane i importowane w JSON.
+  - Załączniki wyświetlane w dymku wiadomości użytkownika; działają w wariantach offline i full.
+  - Testy: klasyfikacja typów, ekstraktor PDF (surowy, Flate, TJ, obrazy), budowa bloku promptu z obcięciem, kodowanie/decodowanie (razem 56 testów JVM).
+- Wersja 1.25, versionCode 35.
+
 ## 1.24 — 2026-12-28
 
 - Etap 4 (część 2): rozwinięcia wyszukiwania w sieci.

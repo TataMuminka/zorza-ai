@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
@@ -102,6 +104,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.R
+import pl.tatamuminka.zorza.data.Attachment
+import pl.tatamuminka.zorza.data.Attachments
 import pl.tatamuminka.zorza.data.ChatExport
 import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.ConversationEntity
@@ -188,6 +192,36 @@ fun HomeScreen(
                 }
                 if (!ok) {
                     Toast.makeText(context, R.string.export_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val attachLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { Attachments.import(context, uri) }.getOrNull()
+                }
+                when (result) {
+                    is Attachments.ImportResult.Ok -> {
+                        if (session.pendingAttachments.size >= Attachments.MAX_ATTACHMENTS) {
+                            Toast.makeText(context, R.string.attachment_limit, Toast.LENGTH_SHORT).show()
+                        } else {
+                            session.pendingAttachments.add(result.attachment)
+                        }
+                    }
+                    is Attachments.ImportResult.Error -> {
+                        val message = when (result.code) {
+                            "too_large" -> R.string.attachment_too_large
+                            "no_text" -> R.string.attachment_no_text
+                            else -> R.string.attachment_unsupported
+                        }
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                    null -> Toast.makeText(context, R.string.attachment_unsupported, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -280,6 +314,7 @@ fun HomeScreen(
                                 when (message) {
                                     is UiMessage.User -> UserBubble(
                                         text = message.text,
+                                        attachments = message.attachments,
                                         reduceMotion = settings.reduceMotion,
                                         showEdit = !session.streaming &&
                                             message.id == session.messages.lastOrNull { it is UiMessage.User }?.id,
@@ -317,6 +352,11 @@ fun HomeScreen(
                     webAvailable = webAvailable,
                     webActive = session.useWeb && webAvailable,
                     onToggleWeb = { session.useWeb = !session.useWeb },
+                    pendingAttachments = session.pendingAttachments,
+                    onAttach = {
+                        attachLauncher.launch(arrayOf("text/*", "application/pdf", "application/json", "application/xml", "*/*"))
+                    },
+                    onRemoveAttachment = { attachment -> session.pendingAttachments.remove(attachment) },
                 )
             }
         }
@@ -575,6 +615,7 @@ private fun Modifier.enterFromBottom(reduceMotion: Boolean): Modifier {
 @Composable
 private fun UserBubble(
     text: String,
+    attachments: List<Attachment>,
     reduceMotion: Boolean,
     showEdit: Boolean,
     onEdit: () -> Unit,
@@ -590,16 +631,36 @@ private fun UserBubble(
                 Text(stringResource(R.string.action_edit), style = MaterialTheme.typography.labelSmall)
             }
         }
-        Text(
-            text = text,
-            modifier = Modifier
-                .padding(start = 24.dp)
-                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 6.dp, bottomStart = 18.dp))
-                .background(scheme.primary)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            color = scheme.onPrimary,
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(start = 24.dp).weight(1f, fill = false),
+        ) {
+            attachments.forEach { attachment ->
+                Text(
+                    text = (if (attachment.kind == "pdf") "PDF · " else "") + attachment.name,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(scheme.surfaceContainerHigh)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (text.isNotEmpty()) {
+                Text(
+                    text = text,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 6.dp, bottomStart = 18.dp))
+                        .background(scheme.primary)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    color = scheme.onPrimary,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
     }
 }
 
@@ -966,6 +1027,9 @@ private fun Composer(
     webAvailable: Boolean,
     webActive: Boolean,
     onToggleWeb: () -> Unit,
+    pendingAttachments: List<Attachment>,
+    onAttach: () -> Unit,
+    onRemoveAttachment: (Attachment) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(28.dp)
@@ -978,7 +1042,7 @@ private fun Composer(
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .clip(shape)
@@ -993,8 +1057,44 @@ private fun Composer(
                     )
                 }
                 .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (pendingAttachments.isNotEmpty()) {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    pendingAttachments.forEach { attachment ->
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(scheme.surfaceContainerHigh)
+                                .clickable { onRemoveAttachment(attachment) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = (if (attachment.kind == "pdf") "PDF · " else "") + attachment.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 180.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.attachment_remove),
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             BasicTextField(
                 value = input,
                 onValueChange = onInput,
@@ -1031,7 +1131,7 @@ private fun Composer(
                     )
                 }
             }
-            IconButton(onClick = { }, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onAttach, enabled = !streaming, modifier = Modifier.size(34.dp)) {
                 Icon(
                     Icons.Default.Add,
                     contentDescription = stringResource(R.string.attach),
@@ -1067,6 +1167,7 @@ private fun Composer(
                         modifier = Modifier.size(18.dp),
                     )
                 }
+            }
             }
         }
     }

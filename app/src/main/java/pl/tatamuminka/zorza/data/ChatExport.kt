@@ -11,6 +11,7 @@ data class ExportedMessage(
     val truncated: Boolean = false,
     val thinkText: String? = null,
     val sources: List<WebSource>? = null,
+    val attachments: List<Attachment>? = null,
 )
 
 @Serializable
@@ -42,6 +43,7 @@ object ChatExport {
                     truncated = it.truncated,
                     thinkText = it.thinkText,
                     sources = WebSources.decode(it.sources).takeIf { list -> list.isNotEmpty() },
+                    attachments = Attachments.decode(it.attachments).takeIf { list -> list.isNotEmpty() },
                 )
             },
         )
@@ -68,6 +70,11 @@ object ChatExport {
                             msg.sources.orEmpty().all {
                                 it.title.length <= 160 && it.url.length <= 2048 &&
                                     it.snippet.length <= 300 && it.content.length <= WebSources.MAX_CONTENT_CHARS
+                            } &&
+                            msg.attachments.orEmpty().size <= Attachments.MAX_ATTACHMENTS &&
+                            msg.attachments.orEmpty().all {
+                                it.name.length <= 200 && it.text.length <= Attachments.MAX_STORED_CHARS &&
+                                    (it.kind == "text" || it.kind == "pdf")
                             }
                     }
             }

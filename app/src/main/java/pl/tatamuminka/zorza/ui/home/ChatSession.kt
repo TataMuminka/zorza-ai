@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import pl.tatamuminka.zorza.R
+import pl.tatamuminka.zorza.data.Attachment
+import pl.tatamuminka.zorza.data.Attachments
 import pl.tatamuminka.zorza.data.ChatExport
 import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.ConversationEntity
@@ -45,7 +47,12 @@ enum class AssistantPhase { Thinking, Answering, Done }
 sealed interface UiMessage {
     val id: Long
 
-    class User(override val id: Long, val text: String, var dbMessageId: Long? = null) : UiMessage
+    class User(
+        override val id: Long,
+        val text: String,
+        var dbMessageId: Long? = null,
+        val attachments: List<Attachment> = emptyList(),
+    ) : UiMessage
 
     class Assistant(override val id: Long) : UiMessage {
         var phase by mutableStateOf(AssistantPhase.Thinking)
@@ -61,7 +68,7 @@ sealed interface UiMessage {
 
 internal fun MessageEntity.toUiMessage(id: Long): UiMessage =
     if (role == "user") {
-        UiMessage.User(id, text, this@toUiMessage.id)
+        UiMessage.User(id, text, this@toUiMessage.id, Attachments.decode(this@toUiMessage.attachments))
     } else {
         UiMessage.Assistant(id).apply {
             phase = AssistantPhase.Done
@@ -97,6 +104,9 @@ class ChatSession(
 
     /** When true, the next answer searches the web first (needs the full flavour). */
     var useWeb by mutableStateOf(false)
+
+    /** Files waiting to be sent with the next user message. */
+    val pendingAttachments = mutableStateListOf<Attachment>()
 
     /** Per-conversation model override (null = use the default model from settings). */
     var conversationModelPath by mutableStateOf<String?>(null)
@@ -199,7 +209,9 @@ class ChatSession(
             when (message) {
                 is UiMessage.User -> {
                     val dbId = message.dbMessageId ?: Long.MAX_VALUE
-                    if (dbId > historySummaryUpTo) add(ChatTurn("user", message.text))
+                    if (dbId > historySummaryUpTo) {
+                        add(ChatTurn("user", Attachments.combineUserContent(message.text, message.attachments)))
+                    }
                 }
                 is UiMessage.Assistant -> {
                     val dbId = message.dbMessageId ?: Long.MAX_VALUE
@@ -370,7 +382,8 @@ class ChatSession(
 
     fun send(text: String) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty() || streaming) return
+        val attachments = pendingAttachments.toList()
+        if ((trimmed.isEmpty() && attachments.isEmpty()) || streaming) return
         // Read live engine state (not a composition-time value) so a long-lived
         // callback never acts on a stale status.
         if (controller.status.value !is ModelStatus.Ready) {
@@ -379,8 +392,9 @@ class ChatSession(
         }
         val follow = isAtBottomProvider()
         input = ""
+        pendingAttachments.clear()
         streaming = true
-        val userMessage = UiMessage.User(nextId++, trimmed)
+        val userMessage = UiMessage.User(nextId++, trimmed, attachments = attachments)
         messages.add(userMessage)
         val assistant = UiMessage.Assistant(nextId++)
         messages.add(assistant)
@@ -393,15 +407,21 @@ class ChatSession(
                 if (follow) followRequests.tryEmit(Unit)
                 var convId = existingConversationId
                 if (!wasTemporary && convId == null) {
+                    val fallbackTitle = attachments.firstOrNull()?.name.orEmpty()
                     convId = chatRepository.createConversation(
-                        title = ChatExport.autoTitle(trimmed).ifBlank { defaultTitle },
+                        title = ChatExport.autoTitle(trimmed).ifBlank { ChatExport.autoTitle(fallbackTitle) }.ifBlank { defaultTitle }.take(200),
                         modelPath = conversationModelPath,
                     )
                     currentConversation = chatRepository.getConversation(convId)
                 }
                 var assistantRowId: Long? = null
                 if (!wasTemporary && convId != null) {
-                    userMessage.dbMessageId = chatRepository.addMessage(convId, "user", trimmed)
+                    userMessage.dbMessageId = chatRepository.addMessage(
+                        convId,
+                        "user",
+                        trimmed,
+                        attachments = Attachments.encode(attachments),
+                    )
                     // Insert the assistant row up front so a partial answer survives
                     // an app kill in the middle of streaming.
                     assistantRowId = chatRepository.addMessage(convId, "assistant", "", null, false, null)
@@ -479,7 +499,7 @@ class ChatSession(
             var assistant: UiMessage.Assistant? = null
             try {
                 while (messages.size > index + 1) messages.removeAt(messages.size - 1)
-                messages[index] = UiMessage.User(userId, trimmed, message.dbMessageId)
+                messages[index] = UiMessage.User(userId, trimmed, message.dbMessageId, message.attachments)
                 val userRowId = message.dbMessageId
                 if (!wasTemporary && convId != null && userRowId != null) {
                     chatRepository.setMessageText(userRowId, trimmed)

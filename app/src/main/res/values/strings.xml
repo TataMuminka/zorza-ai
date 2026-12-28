@@ -193,4 +193,9 @@
     <string name="web_api_key_hint">Stored encrypted in the Android Keystore; sent only to the selected search provider.</string>
     <string name="web_fetch_pages">Fetch page content</string>
     <string name="web_fetch_pages_sub">Adds cleaned text of the top 2 pages to the prompt (uses more context)</string>
+    <string name="attachment_limit">You can attach up to 4 files to one message</string>
+    <string name="attachment_too_large">The file is too large (limit 15 MB)</string>
+    <string name="attachment_no_text">No text could be extracted from the file</string>
+    <string name="attachment_unsupported">Unsupported file type (text files and PDF only)</string>
+    <string name="attachment_remove">Remove attachment</string>
 </resources>

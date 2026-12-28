@@ -190,4 +190,9 @@
     <string name="web_api_key_hint">Przechowywany zaszyfrowany w Android Keystore; wysyłany wyłącznie do wybranego dostawcy wyszukiwania.</string>
     <string name="web_fetch_pages">Pobieraj treść stron</string>
     <string name="web_fetch_pages_sub">Do promptu trafia też oczyszczony tekst pierwszych 2 stron (zwiększa zużycie kontekstu)</string>
+    <string name="attachment_limit">Można dołączyć maksymalnie 4 pliki do wiadomości</string>
+    <string name="attachment_too_large">Plik jest za duży (limit 15 MB)</string>
+    <string name="attachment_no_text">Nie udało się odczytać tekstu z pliku</string>
+    <string name="attachment_unsupported">Nieobsługiwany typ pliku (obsługiwane: pliki tekstowe i PDF)</string>
+    <string name="attachment_remove">Usuń załącznik</string>
 </resources>

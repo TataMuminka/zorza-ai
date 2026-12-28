@@ -18,6 +18,8 @@ Bez konta, bez telemetrii, bez usług Google — docelowo z modelami GGUF urucha
 - Zarządzanie modelami (pobieranie z Hugging Face).
 - Wyszukiwanie w internecie (etap 4): dostawcy DuckDuckGo HTML, SearXNG (API JSON), Tavily, Brave i Exa (klucze API w Android Keystore), pobieranie treści stron, przełącznik w polu wiadomości, wyniki w promptcie jako dane niezaufane z klikalnymi cytowaniami [1], [2] i listą źródeł; wariant offline bez sieci.
 
+- Załączniki (etap 5, część 1): pliki tekstowe i PDF — treść trafia do promptu jako oznaczone dane z limitami znaków; obsługa obrazów/multimodalności (mmproj) w przygotowaniu.
+
 ## Wymagania
 
 - Android 8.0+ (API 26), arm64-v8a z ARMv8.2-A (dotprod + FP16) — starsze ARMv8.0/8.1 pokazują komunikat zamiast uruchamiać silnik
