@@ -161,6 +161,27 @@ class MainActivity : ComponentActivity() {
                                 onActiveRoleId = { id -> scope.launch { repository.setActiveRoleId(id) } },
                                 onAddRole = { role -> scope.launch { repository.setCustomRoles(settings.customRoles + role) } },
                                 onDeleteRole = { id -> scope.launch { repository.setCustomRoles(settings.customRoles.filterNot { it.id == id }) } },
+                                onUpdateRole = { role -> scope.launch { repository.setCustomRoles(settings.customRoles.map { if (it.id == role.id) role else it }) } },
+                                onBuiltinRolePrompt = { id, prompt ->
+                                    scope.launch {
+                                        if (id == pl.tatamuminka.zorza.settings.RoleCatalog.DEFAULT_ID) {
+                                            repository.setDefaultSystemPrompt(prompt)
+                                        } else if (prompt.isBlank()) {
+                                            repository.setRoleOverrides(settings.roleOverrides - id)
+                                        } else {
+                                            repository.setRoleOverrides(settings.roleOverrides + (id to prompt))
+                                        }
+                                    }
+                                },
+                                onResetRolePrompt = { id ->
+                                    scope.launch {
+                                        if (id == pl.tatamuminka.zorza.settings.RoleCatalog.DEFAULT_ID) {
+                                            repository.setDefaultSystemPrompt(pl.tatamuminka.zorza.settings.RoleCatalog.DEFAULT_PROMPT)
+                                        } else {
+                                            repository.setRoleOverrides(settings.roleOverrides - id)
+                                        }
+                                    }
+                                },
                                 onMemoryEnabled = { value -> scope.launch { repository.setMemoryEnabled(value) } },
                                 onMemoryAuto = { value -> scope.launch { repository.setMemoryAuto(value) } },
                                 onMemoriesChange = { list -> scope.launch { repository.setMemories(list) } },

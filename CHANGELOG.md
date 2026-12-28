@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.35 — 2026-12-28
+
+- Role: podgląd i edycja promptu każdej roli (wbudowanej i własnej) w Ustawieniach → Czat (ołówek przy roli); role wbudowane można dostosować, a przyciskiem „Przywróć domyślny prompt” wrócić do wersji fabrycznej.
+- Dla ról własnych dialog edytuje też nazwę i prompt.
+- Nadpisania promptów ról wbudowanych zapisywane w DataStore.
+- Testy: 72 JVM (+2 dla nadpisań ról).
+- Wersja 1.35, versionCode 45.
+
 ## 1.34 — 2026-12-28
 
 - Pamięć długoterminowa (Ustawienia → Pamięć): włącznik główny, przełącznik automatycznego zapisywania, lista wpisów (dodawanie, edycja, usuwanie, czyszczenie).

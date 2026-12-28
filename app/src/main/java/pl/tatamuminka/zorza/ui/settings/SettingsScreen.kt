@@ -127,6 +127,9 @@ fun SettingsScreen(
     onActiveRoleId: (String) -> Unit,
     onAddRole: (ChatRole) -> Unit,
     onDeleteRole: (String) -> Unit,
+    onUpdateRole: (ChatRole) -> Unit,
+    onBuiltinRolePrompt: (String, String) -> Unit,
+    onResetRolePrompt: (String) -> Unit,
     onMemoryEnabled: (Boolean) -> Unit,
     onMemoryAuto: (Boolean) -> Unit,
     onMemoriesChange: (List<MemoryEntry>) -> Unit,
@@ -217,6 +220,9 @@ fun SettingsScreen(
                     onActiveRoleId = onActiveRoleId,
                     onAddRole = onAddRole,
                     onDeleteRole = onDeleteRole,
+                    onUpdateRole = onUpdateRole,
+                    onBuiltinRolePrompt = onBuiltinRolePrompt,
+                    onResetRolePrompt = onResetRolePrompt,
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_memory)) {
@@ -1111,6 +1117,9 @@ private fun ChatSettingsContent(
     onActiveRoleId: (String) -> Unit,
     onAddRole: (ChatRole) -> Unit,
     onDeleteRole: (String) -> Unit,
+    onUpdateRole: (ChatRole) -> Unit,
+    onBuiltinRolePrompt: (String, String) -> Unit,
+    onResetRolePrompt: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var local by remember(settings.defaultSystemPrompt) { mutableStateOf(settings.defaultSystemPrompt) }
@@ -1147,6 +1156,7 @@ private fun ChatSettingsContent(
         color = scheme.onSurfaceVariant,
     )
     var showAddRole by remember { mutableStateOf(false) }
+    var editRole by remember { mutableStateOf<ChatRole?>(null) }
     RoleCatalog.resolved(settings).forEach { role ->
         val active = role.id == settings.activeRoleId
         Row(
@@ -1154,7 +1164,7 @@ private fun ChatSettingsContent(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .clickable { onActiveRoleId(role.id) }
-                .padding(vertical = 8.dp),
+                .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -1172,6 +1182,9 @@ private fun ChatSettingsContent(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            IconButton(onClick = { editRole = role }) {
+                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.role_edit), tint = scheme.onSurfaceVariant)
+            }
             if (active) {
                 Icon(Icons.Default.Check, contentDescription = stringResource(R.string.role_active), tint = scheme.primary)
             }
@@ -1186,7 +1199,10 @@ private fun ChatSettingsContent(
         Text(stringResource(R.string.role_add))
     }
     if (showAddRole) {
-        AddRoleDialog(
+        RoleEditDialog(
+            role = ChatRole(id = "", name = "", prompt = "", builtin = false),
+            defaultPrompt = null,
+            nameEditable = true,
             onDismiss = { showAddRole = false },
             onConfirm = { name, prompt ->
                 onAddRole(
@@ -1197,44 +1213,87 @@ private fun ChatSettingsContent(
                         builtin = false,
                     ),
                 )
+                showAddRole = false
+            },
+            onReset = null,
+        )
+    }
+    editRole?.let { role ->
+        RoleEditDialog(
+            role = role,
+            defaultPrompt = if (role.builtin) RoleCatalog.builtinDefaultPrompt(role.id) else null,
+            nameEditable = !role.builtin,
+            onDismiss = { editRole = null },
+            onConfirm = { name, prompt ->
+                if (role.builtin) {
+                    onBuiltinRolePrompt(role.id, prompt.trim())
+                } else {
+                    onUpdateRole(
+                        role.copy(
+                            name = name.trim().take(RoleCatalog.MAX_NAME_CHARS),
+                            prompt = prompt.trim().take(RoleCatalog.MAX_PROMPT_CHARS),
+                        ),
+                    )
+                }
+                editRole = null
+            },
+            onReset = if (role.builtin) {
+                {
+                    onResetRolePrompt(role.id)
+                    editRole = null
+                }
+            } else {
+                null
             },
         )
     }
 }
 
 @Composable
-private fun AddRoleDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var prompt by remember { mutableStateOf("") }
+private fun RoleEditDialog(
+    role: ChatRole,
+    defaultPrompt: String?,
+    nameEditable: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String) -> Unit,
+    onReset: (() -> Unit)?,
+) {
+    var name by remember(role.id) { mutableStateOf(role.name) }
+    var prompt by remember(role.id) { mutableStateOf(role.prompt) }
+    val isNew = role.id.isBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.role_add)) },
+        title = { Text(stringResource(if (isNew) R.string.role_add else R.string.role_edit)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.role_name_label)) },
-                )
+                if (nameEditable) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { if (it.length <= RoleCatalog.MAX_NAME_CHARS) name = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.role_name_label)) },
+                    )
+                }
                 OutlinedTextField(
                     value = prompt,
-                    onValueChange = { prompt = it },
+                    onValueChange = { if (it.length <= RoleCatalog.MAX_PROMPT_CHARS) prompt = it },
                     modifier = Modifier.fillMaxWidth(),
-                    minLines = 4,
-                    maxLines = 10,
+                    minLines = 6,
+                    maxLines = 12,
                     label = { Text(stringResource(R.string.role_prompt_label)) },
                 )
+                if (onReset != null && defaultPrompt != null && role.prompt != defaultPrompt) {
+                    TextButton(onClick = onReset) {
+                        Text(stringResource(R.string.role_reset_default))
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank() && prompt.isNotBlank(),
-                onClick = {
-                    onConfirm(name, prompt)
-                    onDismiss()
-                },
+                enabled = prompt.isNotBlank() && (!nameEditable || name.isNotBlank()),
+                onClick = { onConfirm(name, prompt) },
             ) {
                 Text(stringResource(R.string.ok))
             }

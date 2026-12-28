@@ -65,6 +65,7 @@ class SettingsRepository(context: Context) {
                 loopGuard = prefs[Keys.LOOP_GUARD] ?: true,
                 activeRoleId = prefs[Keys.ACTIVE_ROLE_ID] ?: RoleCatalog.DEFAULT_ID,
                 customRoles = RoleCatalog.decodeCustom(prefs[Keys.CUSTOM_ROLES_JSON]),
+                roleOverrides = RoleCatalog.decodeOverrides(prefs[Keys.ROLE_OVERRIDES_JSON]),
                 memoryEnabled = prefs[Keys.MEMORY_ENABLED] ?: true,
                 memoryAuto = prefs[Keys.MEMORY_AUTO] ?: true,
                 memories = MemoryStore.decode(prefs[Keys.MEMORIES_JSON]),
@@ -136,6 +137,11 @@ class SettingsRepository(context: Context) {
         if (encoded == null) prefs.remove(Keys.MEMORIES_JSON) else prefs[Keys.MEMORIES_JSON] = encoded
     }
 
+    suspend fun setRoleOverrides(overrides: Map<String, String>) = store.edit { prefs ->
+        val encoded = RoleCatalog.encodeOverrides(overrides)
+        if (encoded == null) prefs.remove(Keys.ROLE_OVERRIDES_JSON) else prefs[Keys.ROLE_OVERRIDES_JSON] = encoded
+    }
+
     suspend fun setCustomRoles(roles: List<ChatRole>) = store.edit { prefs ->
         val encoded = RoleCatalog.encodeCustom(roles)
         if (encoded == null) prefs.remove(Keys.CUSTOM_ROLES_JSON) else prefs[Keys.CUSTOM_ROLES_JSON] = encoded
@@ -202,5 +208,6 @@ class SettingsRepository(context: Context) {
         val MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
         val MEMORY_AUTO = booleanPreferencesKey("memory_auto")
         val MEMORIES_JSON = stringPreferencesKey("memories_json")
+        val ROLE_OVERRIDES_JSON = stringPreferencesKey("role_overrides_json")
     }
 }

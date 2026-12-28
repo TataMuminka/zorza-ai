@@ -222,7 +222,7 @@
     <string name="role_translator">Tłumacz</string>
     <string name="role_analyst">Analityk</string>
     <string name="roles_title">Role rozmowy</string>
-    <string name="roles_sub">Wybierz rolę używaną w nowych odpowiedziach (rozmowa z własnym promptem systemowym ignoruje rolę).</string>
+    <string name="roles_sub">Wybierz rolę używaną w nowych odpowiedziach (rozmowa z własnym promptem systemowym ignoruje rolę). Ołówek otwiera podgląd i edycję promptu roli.</string>
     <string name="role_add">Dodaj rolę</string>
     <string name="role_name_label">Nazwa roli</string>
     <string name="role_prompt_label">Prompt systemowy roli</string>
@@ -241,4 +241,6 @@
     <string name="memory_clear_all">Wyczyść pamięć</string>
     <string name="memory_clear_confirm">Usunąć wszystkie zapisane wpisy pamięci?</string>
     <string name="memory_text_label">Wpis pamięci</string>
+    <string name="role_edit">Podgląd / edycja roli</string>
+    <string name="role_reset_default">Przywróć domyślny prompt</string>
 </resources>

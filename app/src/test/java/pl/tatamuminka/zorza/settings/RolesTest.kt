@@ -42,6 +42,32 @@ class RolesTest {
     }
 
     @Test
+    fun builtinOverridesReplacePromptAndCanBeReset() {
+        val settings = AppSettings(roleOverrides = mapOf(RoleCatalog.DEVELOPER_ID to "mój prompt kodera"))
+        val roles = RoleCatalog.resolved(settings)
+        val dev = roles.first { it.id == RoleCatalog.DEVELOPER_ID }
+        assertEquals("mój prompt kodera", dev.prompt)
+        assertEquals("mój prompt kodera", RoleCatalog.activePrompt(settings.copy(activeRoleId = RoleCatalog.DEVELOPER_ID)))
+        val reset = RoleCatalog.resolved(settings.copy(roleOverrides = emptyMap()))
+        assertEquals(RoleCatalog.DEVELOPER_PROMPT, reset.first { it.id == RoleCatalog.DEVELOPER_ID }.prompt)
+    }
+
+    @Test
+    fun overridesEncodeDecodeFiltersInvalidKeys() {
+        val encoded = RoleCatalog.encodeOverrides(
+            mapOf(
+                RoleCatalog.DEVELOPER_ID to "kod",
+                RoleCatalog.DEFAULT_ID to "ignorowane",
+                RoleCatalog.ANALYST_ID to "   ",
+            ),
+        )
+        val decoded = RoleCatalog.decodeOverrides(encoded)
+        assertEquals(mapOf(RoleCatalog.DEVELOPER_ID to "kod"), decoded)
+        assertTrue(RoleCatalog.encodeOverrides(emptyMap()) == null)
+        assertTrue(RoleCatalog.decodeOverrides(null).isEmpty())
+    }
+
+    @Test
     fun customRolesEncodeDecodeRoundTripFiltersInvalid() {
         val list = listOf(
             ChatRole("1", "Kod", "pisz kod"),

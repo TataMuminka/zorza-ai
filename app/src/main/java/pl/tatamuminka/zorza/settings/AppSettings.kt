@@ -55,6 +55,8 @@ data class AppSettings(
     /** Active chat role id (system prompt preset); applied when a chat has no prompt of its own. */
     val activeRoleId: String = RoleCatalog.DEFAULT_ID,
     val customRoles: List<ChatRole> = emptyList(),
+    /** User edits of built-in role prompts (roleId -> prompt). */
+    val roleOverrides: Map<String, String> = emptyMap(),
     val memoryEnabled: Boolean = true,
     val memoryAuto: Boolean = true,
     val memories: List<MemoryEntry> = emptyList(),

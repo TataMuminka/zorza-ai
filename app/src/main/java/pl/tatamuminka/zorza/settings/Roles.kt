@@ -2,6 +2,8 @@ package pl.tatamuminka.zorza.settings
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -65,16 +67,45 @@ CONTENT
 
     private val json = Json { ignoreUnknownKeys = true }
     private val listSerializer = ListSerializer(ChatRole.serializer())
+    private val overridesSerializer = MapSerializer(String.serializer(), String.serializer())
 
-    fun builtinRoles(defaultPrompt: String): List<ChatRole> = listOf(
-        ChatRole(DEFAULT_ID, "Default", defaultPrompt, builtin = true),
-        ChatRole(DEVELOPER_ID, "Developer", DEVELOPER_PROMPT, builtin = true),
-        ChatRole(TRANSLATOR_ID, "Translator", TRANSLATOR_PROMPT, builtin = true),
-        ChatRole(ANALYST_ID, "Analyst", ANALYST_PROMPT, builtin = true),
-    )
+    /** Factory prompt of a built-in role (used for "restore default"). */
+    fun builtinDefaultPrompt(id: String): String = when (id) {
+        DEVELOPER_ID -> DEVELOPER_PROMPT
+        TRANSLATOR_ID -> TRANSLATOR_PROMPT
+        ANALYST_ID -> ANALYST_PROMPT
+        else -> DEFAULT_PROMPT
+    }
+
+    fun builtinRoles(defaultPrompt: String, overrides: Map<String, String> = emptyMap()): List<ChatRole> {
+        fun promptFor(id: String, factory: String): String =
+            overrides[id]?.takeIf { it.isNotBlank() } ?: factory
+        return listOf(
+            ChatRole(DEFAULT_ID, "Default", defaultPrompt, builtin = true),
+            ChatRole(DEVELOPER_ID, "Developer", promptFor(DEVELOPER_ID, DEVELOPER_PROMPT), builtin = true),
+            ChatRole(TRANSLATOR_ID, "Translator", promptFor(TRANSLATOR_ID, TRANSLATOR_PROMPT), builtin = true),
+            ChatRole(ANALYST_ID, "Analyst", promptFor(ANALYST_ID, ANALYST_PROMPT), builtin = true),
+        )
+    }
 
     fun resolved(settings: AppSettings): List<ChatRole> =
-        builtinRoles(settings.defaultSystemPrompt) + settings.customRoles
+        builtinRoles(settings.defaultSystemPrompt, settings.roleOverrides) + settings.customRoles
+
+    fun encodeOverrides(overrides: Map<String, String>): String? {
+        val clean = overrides.filterKeys { it != DEFAULT_ID && it.isNotBlank() }
+            .filterValues { it.isNotBlank() }
+            .mapValues { it.value.take(MAX_PROMPT_CHARS) }
+        if (clean.isEmpty()) return null
+        return runCatching { json.encodeToString(overridesSerializer, clean) }.getOrNull()
+    }
+
+    fun decodeOverrides(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching { json.decodeFromString(overridesSerializer, raw) }.getOrDefault(emptyMap())
+            .filterKeys { it.isNotBlank() && it != DEFAULT_ID }
+            .filterValues { it.isNotBlank() }
+            .mapValues { it.value.take(MAX_PROMPT_CHARS) }
+    }
 
     /** System prompt of the active role (used when a chat has no prompt of its own). */
     fun activePrompt(settings: AppSettings): String {
