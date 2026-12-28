@@ -210,7 +210,6 @@
     <string name="web_default_on_sub">Every message searches the web first; switch it off with the Web chip in the message box</string>
     <string name="web_chip_label">Web</string>
     <string name="web_active_banner">Web search is on — answers use the internet</string>
-    <string name="tools_title">Web search</string>
     <string name="web_settings_button">Search settings</string>
     <string name="web_sheet_no_key">No API key</string>
     <string name="mmproj_label">Vision projector (mmproj)</string>
@@ -219,4 +218,17 @@
     <string name="mmproj_clear">Clear</string>
     <string name="mmproj_hint">Optional .gguf mmproj file for vision models (image understanding). Download the matching mmproj from the same model repository.</string>
     <string name="vision_not_available">Images require a vision model with an mmproj projector selected in Settings → Model</string>
+    <string name="tools_title">Tools</string>
+    <string name="tools_role_title">Chat role</string>
+    <string name="role_default">Default</string>
+    <string name="role_developer">Developer</string>
+    <string name="role_translator">Translator</string>
+    <string name="role_analyst">Analyst</string>
+    <string name="roles_title">Chat roles</string>
+    <string name="roles_sub">Pick the role used for new answers (a chat with its own system prompt ignores the role).</string>
+    <string name="role_add">Add role</string>
+    <string name="role_name_label">Role name</string>
+    <string name="role_prompt_label">Role system prompt</string>
+    <string name="role_delete">Delete role</string>
+    <string name="role_active">Active</string>
 </resources>

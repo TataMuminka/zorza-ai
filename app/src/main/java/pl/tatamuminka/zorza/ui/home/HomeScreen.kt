@@ -50,6 +50,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -119,6 +121,9 @@ import pl.tatamuminka.zorza.data.SearchProvider
 import pl.tatamuminka.zorza.data.WebSource
 import pl.tatamuminka.zorza.engine.ModelStatus
 import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.settings.ChatRole
+import pl.tatamuminka.zorza.settings.RoleCatalog
+import pl.tatamuminka.zorza.ui.roleDisplayName
 import pl.tatamuminka.zorza.ui.anim.rememberMotionActive
 import pl.tatamuminka.zorza.ui.anim.rememberMotionTime
 import pl.tatamuminka.zorza.ui.anim.variantSpec
@@ -136,7 +141,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onToggleWebSearch: () -> Unit = {},
     onWebSearchEnabledChange: (Boolean) -> Unit = {},
-    onWebSearchProviderChange: (String) -> Unit = {},
+    onSelectRole: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -168,6 +173,9 @@ fun HomeScreen(
     val defaultTitle = stringResource(R.string.new_chat)
     val temporaryTitle = stringResource(R.string.temp_chat_title)
     val modelReady = modelStatus is ModelStatus.Ready
+    val roles = RoleCatalog.resolved(settings)
+    val activeRole = roles.firstOrNull { it.id == settings.activeRoleId } ?: roles.first()
+    val activeRoleName = roleDisplayName(activeRole)
 
     var renameTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     var promptTarget by remember { mutableStateOf<ConversationEntity?>(null) }
@@ -365,8 +373,8 @@ fun HomeScreen(
                     onStop = session::stop,
                     settings = settings,
                     time = time,
-                    webAvailable = webAvailable,
                     webActive = webActive,
+                    toolLabel = activeRoleName,
                     onWebMenu = { showWebMenu = true },
                     pendingAttachments = session.pendingAttachments,
                     onAttach = {
@@ -380,11 +388,14 @@ fun HomeScreen(
 
     if (showWebMenu) {
         ModalBottomSheet(onDismissRequest = { showWebMenu = false }) {
-            WebToolSheet(
+            ToolSheet(
                 settings = settings,
+                roles = roles,
+                activeRoleId = settings.activeRoleId,
+                onSelectRole = onSelectRole,
+                webAvailable = context.resources.getBoolean(R.bool.network_enabled),
                 onEnabledChange = onWebSearchEnabledChange,
                 onAlwaysOnChange = { onToggleWebSearch() },
-                onProviderChange = onWebSearchProviderChange,
                 onOpenSettings = {
                     showWebMenu = false
                     onOpenSettings()
@@ -1070,8 +1081,8 @@ private fun Composer(
     onStop: () -> Unit,
     settings: AppSettings,
     time: State<Float>,
-    webAvailable: Boolean,
     webActive: Boolean,
+    toolLabel: String,
     onWebMenu: () -> Unit,
     pendingAttachments: List<Attachment>,
     onAttach: () -> Unit,
@@ -1080,7 +1091,7 @@ private fun Composer(
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(28.dp)
     val sendLabel = stringResource(if (streaming) R.string.stop else R.string.send)
-    val webDescription = stringResource(if (webActive) R.string.web_toggle_on else R.string.web_toggle_off)
+    val toolsDescription = stringResource(R.string.tools_title)
 
     Box(
         Modifier
@@ -1168,34 +1179,35 @@ private fun Composer(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (webAvailable) {
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (webActive) scheme.primary.copy(alpha = 0.18f) else Color.Transparent)
-                            .clickable(onClick = onWebMenu)
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                            .semantics {
-                                contentDescription = webDescription
-                                role = Role.Button
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = null,
-                            tint = if (webActive) scheme.primary else scheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.web_chip_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (webActive) scheme.primary else scheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.width(4.dp))
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (webActive) scheme.primary.copy(alpha = 0.14f) else Color.Transparent)
+                        .clickable(onClick = onWebMenu)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .semantics {
+                            contentDescription = toolsDescription
+                            role = Role.Button
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Build,
+                        contentDescription = null,
+                        tint = if (webActive) scheme.primary else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = toolLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (webActive) scheme.primary else scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 120.dp),
+                    )
                 }
+                Spacer(Modifier.width(4.dp))
                 IconButton(onClick = onAttach, enabled = !streaming, modifier = Modifier.size(38.dp)) {
                     Icon(
                         Icons.Default.Add,
@@ -1241,11 +1253,14 @@ private fun Composer(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WebToolSheet(
+private fun ToolSheet(
     settings: AppSettings,
+    roles: List<ChatRole>,
+    activeRoleId: String,
+    onSelectRole: (String) -> Unit,
+    webAvailable: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     onAlwaysOnChange: (Boolean) -> Unit,
-    onProviderChange: (String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1254,7 +1269,7 @@ private fun WebToolSheet(
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
             .padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = stringResource(R.string.tools_title),
@@ -1263,105 +1278,88 @@ private fun WebToolSheet(
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
         )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Search, contentDescription = null, tint = scheme.primary)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        Text(
+            text = stringResource(R.string.tools_role_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        roles.forEach { role ->
+            val selected = role.id == activeRoleId
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onSelectRole(role.id) }
+                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = stringResource(R.string.web_search_enabled),
+                    text = roleDisplayName(role),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = scheme.onSurface,
+                    color = if (selected) scheme.primary else scheme.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = stringResource(R.string.web_search_enabled_sub),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
+                if (selected) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = scheme.primary)
+                }
             }
-            Switch(checked = settings.webSearchEnabled, onCheckedChange = onEnabledChange)
         }
-        if (settings.webSearchEnabled) {
+        if (webAvailable) {
+            HorizontalDivider(
+                color = scheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(start = 36.dp)) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = scheme.primary)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(
-                        text = stringResource(R.string.web_default_on),
+                        text = stringResource(R.string.web_search_enabled),
                         style = MaterialTheme.typography.bodyLarge,
                         color = scheme.onSurface,
                     )
                     Text(
-                        text = stringResource(R.string.web_default_on_sub),
+                        text = stringResource(R.string.web_search_enabled_sub),
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
                 }
-                Switch(checked = settings.webSearchDefaultOn, onCheckedChange = onAlwaysOnChange)
+                Switch(checked = settings.webSearchEnabled, onCheckedChange = onEnabledChange)
             }
-            Text(
-                text = stringResource(R.string.web_provider),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            SearchProvider.entries.forEach { provider ->
-                val selected = settings.webSearchProvider == provider.key
-                val missingKey = provider.needsApiKey && when (provider) {
-                    SearchProvider.TAVILY -> settings.tavilyApiKey.isBlank()
-                    SearchProvider.BRAVE -> settings.braveApiKey.isBlank()
-                    SearchProvider.EXA -> settings.exaApiKey.isBlank()
-                    else -> false
+            if (settings.webSearchEnabled) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(start = 36.dp)) {
+                        Text(
+                            text = stringResource(R.string.web_default_on),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.web_default_on_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = settings.webSearchDefaultOn, onCheckedChange = onAlwaysOnChange)
                 }
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onProviderChange(provider.key) }
-                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                        .clickable(onClick = onOpenSettings)
+                        .padding(vertical = 12.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    Icon(Icons.Default.Settings, contentDescription = null, tint = scheme.onSurfaceVariant)
                     Text(
-                        text = stringResource(providerLabelFor(provider)),
-                        style = MaterialTheme.typography.bodyLarge,
+                        text = stringResource(R.string.web_settings_button),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurface,
-                        modifier = Modifier.weight(1f),
                     )
-                    if (missingKey) {
-                        Text(
-                            text = stringResource(R.string.web_sheet_no_key),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.error,
-                            modifier = Modifier.padding(end = 10.dp),
-                        )
-                    }
-                    if (selected) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = scheme.primary)
-                    }
                 }
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onOpenSettings)
-                    .padding(vertical = 12.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Default.Settings, contentDescription = null, tint = scheme.onSurfaceVariant)
-                Text(
-                    text = stringResource(R.string.web_settings_button),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurface,
-                )
             }
         }
     }
-}
-
-private fun providerLabelFor(provider: SearchProvider): Int = when (provider) {
-    SearchProvider.DUCKDUCKGO -> R.string.provider_duckduckgo
-    SearchProvider.SEARXNG -> R.string.provider_searxng
-    SearchProvider.TAVILY -> R.string.provider_tavily
-    SearchProvider.BRAVE -> R.string.provider_brave
-    SearchProvider.EXA -> R.string.provider_exa
 }
 
 /** True when the list is scrolled to (or within [thresholdPx] of) the bottom. */

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.32 — 2026-12-28
+
+- Domyślny prompt systemowy: zoptymalizowana pod modele lokalne wersja (krótsza o ~55% tokenów, bez założenia o płci użytkownika), zapisana jako domyślna w Ustawieniach → Czat.
+- Role rozmowy: 4 role wbudowane (Domyślny, Programista, Tłumacz, Analityk) + własne role (nazwa + prompt systemowy, dodawanie/usuwanie) w Ustawieniach → Czat; aktywna rola używana, gdy rozmowa nie ma własnego promptu systemowego.
+- Pasek narzędzi w kompozerze: zamiast chipa „Sieć” ogólna ikona narzędzi z nazwą aktywnej roli; kliknięcie otwiera wysuwane menu „Narzędzia” z szybkim wyborem roli oraz ustawieniami wyszukiwania w sieci (włącznik, „zawsze aktywne”, skrót do ustawień) — bez listy dostawców (przeniesiona wyłącznie do Ustawień).
+- Testy: 65 JVM (+4 dla ról).
+- Wersja 1.32, versionCode 42.
+
 ## 1.31 — 2026-12-28
 
 - Górny pasek czatu: obok przycisku „nowa rozmowa” (+) po prawej stronie dodana ikona zębatki otwierająca Ustawienia.

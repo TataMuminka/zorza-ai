@@ -37,6 +37,8 @@ Implemented (version 1.29):
   yet. Exported JSON omits image files.
 - **Two flavours** — `full` (INTERNET permission) and `offline` (no network permission at all;
   models are imported from files, web search hidden).
+- **Chat roles** — built-in prompt presets (Default, Developer, Translator, Analyst) plus custom roles,
+  edited in Settings → Chat and switchable from the tools sheet in the composer.
 - **UI** — dark theme by default, five colour palettes, Material You, AMOLED, animated aurora
   background and orb, collapsible settings, Polish/English UI from the system language.
 

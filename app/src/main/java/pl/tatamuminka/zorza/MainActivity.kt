@@ -135,8 +135,8 @@ class MainActivity : ComponentActivity() {
                                 onWebSearchEnabledChange = { value ->
                                     scope.launch { repository.setWebSearchEnabled(value) }
                                 },
-                                onWebSearchProviderChange = { value ->
-                                    scope.launch { repository.setWebSearchProvider(value) }
+                                onSelectRole = { id ->
+                                    scope.launch { repository.setActiveRoleId(id) }
                                 },
                             )
 
@@ -157,6 +157,9 @@ class MainActivity : ComponentActivity() {
                                 onSoftness = { value -> scope.launch { repository.setSoftness(value) } },
                                 onReduceMotion = { value -> scope.launch { repository.setReduceMotion(value) } },
                                 onDefaultSystemPrompt = { value -> scope.launch { repository.setDefaultSystemPrompt(value) } },
+                                onActiveRoleId = { id -> scope.launch { repository.setActiveRoleId(id) } },
+                                onAddRole = { role -> scope.launch { repository.setCustomRoles(settings.customRoles + role) } },
+                                onDeleteRole = { id -> scope.launch { repository.setCustomRoles(settings.customRoles.filterNot { it.id == id }) } },
                                 onOpenModelManager = { screenName = Screen.MODELS.name },
                                 onShowWelcome = { value -> scope.launch { repository.setShowWelcome(value) } },
                                 onImportJson = { json ->

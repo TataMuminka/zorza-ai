@@ -207,7 +207,6 @@
     <string name="web_default_on_sub">Każda wiadomość najpierw przeszukuje internet; można wyłączyć chipem „Sieć” w polu wiadomości</string>
     <string name="web_chip_label">Sieć</string>
     <string name="web_active_banner">Wyszukiwanie w internecie włączone — odpowiedzi korzystają z sieci</string>
-    <string name="tools_title">Wyszukiwanie w internecie</string>
     <string name="web_settings_button">Ustawienia wyszukiwania</string>
     <string name="web_sheet_no_key">Brak klucza API</string>
     <string name="mmproj_label">Projektor wizji (mmproj)</string>
@@ -216,4 +215,17 @@
     <string name="mmproj_clear">Usuń</string>
     <string name="mmproj_hint">Opcjonalny plik .gguf mmproj dla modeli wizyjnych (zrozumienie obrazów). Pobierz pasujący mmproj z tego samego repozytorium modelu.</string>
     <string name="vision_not_available">Obrazy wymagają modelu wizyjnego z wybranym projektorem mmproj w Ustawieniach → Model</string>
+    <string name="tools_title">Narzędzia</string>
+    <string name="tools_role_title">Rola rozmowy</string>
+    <string name="role_default">Domyślny</string>
+    <string name="role_developer">Programista</string>
+    <string name="role_translator">Tłumacz</string>
+    <string name="role_analyst">Analityk</string>
+    <string name="roles_title">Role rozmowy</string>
+    <string name="roles_sub">Wybierz rolę używaną w nowych odpowiedziach (rozmowa z własnym promptem systemowym ignoruje rolę).</string>
+    <string name="role_add">Dodaj rolę</string>
+    <string name="role_name_label">Nazwa roli</string>
+    <string name="role_prompt_label">Prompt systemowy roli</string>
+    <string name="role_delete">Usuń rolę</string>
+    <string name="role_active">Aktywna</string>
 </resources>

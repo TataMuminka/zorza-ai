@@ -27,7 +27,7 @@ data class AppSettings(
     val mmprojPath: String? = null,
     val contextSize: Int = 2048,
     val maxTokens: Int = 1024,
-    val defaultSystemPrompt: String = "",
+    val defaultSystemPrompt: String = RoleCatalog.DEFAULT_PROMPT,
     val showWelcome: Boolean = true,
     val temperature: Float = 0.8f,
     val topP: Float = 0.95f,
@@ -52,4 +52,7 @@ data class AppSettings(
     val exaApiKey: String = "",
     /** Stops generations that fall into a repetition loop. */
     val loopGuard: Boolean = true,
+    /** Active chat role id (system prompt preset); applied when a chat has no prompt of its own. */
+    val activeRoleId: String = RoleCatalog.DEFAULT_ID,
+    val customRoles: List<ChatRole> = emptyList(),
 )

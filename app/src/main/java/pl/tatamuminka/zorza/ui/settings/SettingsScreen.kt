@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -88,6 +89,9 @@ import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.R
 import pl.tatamuminka.zorza.data.SearchProvider
 import pl.tatamuminka.zorza.data.WebSearchClient
+import pl.tatamuminka.zorza.settings.ChatRole
+import pl.tatamuminka.zorza.settings.RoleCatalog
+import pl.tatamuminka.zorza.ui.roleDisplayName
 import pl.tatamuminka.zorza.settings.AnimationVariant
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.settings.ThemeModePref
@@ -95,6 +99,7 @@ import pl.tatamuminka.zorza.ui.theme.Palette
 import pl.tatamuminka.zorza.ui.theme.Palettes
 import java.io.File
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,6 +121,9 @@ fun SettingsScreen(
     onSoftness: (Float) -> Unit,
     onReduceMotion: (Boolean) -> Unit,
     onDefaultSystemPrompt: (String) -> Unit,
+    onActiveRoleId: (String) -> Unit,
+    onAddRole: (ChatRole) -> Unit,
+    onDeleteRole: (String) -> Unit,
     onOpenModelManager: () -> Unit,
     onShowWelcome: (Boolean) -> Unit,
     onImportJson: (String) -> Unit,
@@ -200,6 +208,9 @@ fun SettingsScreen(
                 ChatSettingsContent(
                     settings = settings,
                     onDefaultSystemPrompt = onDefaultSystemPrompt,
+                    onActiveRoleId = onActiveRoleId,
+                    onAddRole = onAddRole,
+                    onDeleteRole = onDeleteRole,
                 )
             }
             CollapsibleSection(title = stringResource(R.string.section_model)) {
@@ -1083,7 +1094,11 @@ private fun queryDisplayName(context: Context, uri: Uri): String? {
 private fun ChatSettingsContent(
     settings: AppSettings,
     onDefaultSystemPrompt: (String) -> Unit,
+    onActiveRoleId: (String) -> Unit,
+    onAddRole: (ChatRole) -> Unit,
+    onDeleteRole: (String) -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     var local by remember(settings.defaultSystemPrompt) { mutableStateOf(settings.defaultSystemPrompt) }
     LaunchedEffect(local) {
         delay(500)
@@ -1104,10 +1119,117 @@ private fun ChatSettingsContent(
     Text(
         text = stringResource(R.string.default_system_prompt_hint),
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = scheme.onSurfaceVariant,
     )
+    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+    Text(
+        text = stringResource(R.string.roles_title),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Text(
+        text = stringResource(R.string.roles_sub),
+        style = MaterialTheme.typography.bodySmall,
+        color = scheme.onSurfaceVariant,
+    )
+    var showAddRole by remember { mutableStateOf(false) }
+    RoleCatalog.resolved(settings).forEach { role ->
+        val active = role.id == settings.activeRoleId
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { onActiveRoleId(role.id) }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = roleDisplayName(role),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (active) scheme.primary else scheme.onSurface,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                Text(
+                    text = role.prompt.replace(Regex("\\s+"), " ").take(120),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (active) {
+                Icon(Icons.Default.Check, contentDescription = stringResource(R.string.role_active), tint = scheme.primary)
+            }
+            if (!role.builtin) {
+                IconButton(onClick = { onDeleteRole(role.id) }) {
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.role_delete), tint = scheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    OutlinedButton(onClick = { showAddRole = true }, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.role_add))
+    }
+    if (showAddRole) {
+        AddRoleDialog(
+            onDismiss = { showAddRole = false },
+            onConfirm = { name, prompt ->
+                onAddRole(
+                    ChatRole(
+                        id = UUID.randomUUID().toString(),
+                        name = name.trim().take(RoleCatalog.MAX_NAME_CHARS),
+                        prompt = prompt.trim().take(RoleCatalog.MAX_PROMPT_CHARS),
+                        builtin = false,
+                    ),
+                )
+            },
+        )
+    }
 }
 
+@Composable
+private fun AddRoleDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var prompt by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.role_add)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.role_name_label)) },
+                )
+                OutlinedTextField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 4,
+                    maxLines = 10,
+                    label = { Text(stringResource(R.string.role_prompt_label)) },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank() && prompt.isNotBlank(),
+                onClick = {
+                    onConfirm(name, prompt)
+                    onDismiss()
+                },
+            ) {
+                Text(stringResource(R.string.ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1253,7 +1375,6 @@ private fun WebSearchContent(
             }
             else -> Unit
         }
-
         var testing by remember { mutableStateOf(false) }
         var testResult by remember { mutableStateOf<String?>(null) }
         var testOk by remember { mutableStateOf<Boolean?>(null) }
@@ -1265,7 +1386,6 @@ private fun WebSearchContent(
             OutlinedButton(
                 enabled = !testing,
                 onClick = {
-                    // Persist the fields immediately so the test uses exactly what is visible.
                     if (provider == SearchProvider.SEARXNG) onSearxngUrl(urlLocal)
                     if (provider.needsApiKey) {
                         when (provider) {
@@ -1322,7 +1442,6 @@ private fun WebSearchContent(
                 )
             }
         }
-
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

@@ -41,7 +41,7 @@ class SettingsRepository(context: Context) {
                 mmprojPath = prefs[Keys.MMPROJ_PATH]?.takeIf { it.isNotBlank() },
                 contextSize = (prefs[Keys.CONTEXT_SIZE] ?: 2048).coerceIn(1024, 16384),
                 maxTokens = (prefs[Keys.MAX_TOKENS] ?: 1024).coerceIn(128, 4096),
-                defaultSystemPrompt = prefs[Keys.DEFAULT_SYSTEM_PROMPT] ?: "",
+                defaultSystemPrompt = prefs[Keys.DEFAULT_SYSTEM_PROMPT] ?: RoleCatalog.DEFAULT_PROMPT,
                 showWelcome = prefs[Keys.SHOW_WELCOME] ?: true,
                 temperature = (prefs[Keys.TEMPERATURE] ?: 0.8f).coerceIn(0f, 2f),
                 topP = (prefs[Keys.TOP_P] ?: 0.95f).coerceIn(0.1f, 1f),
@@ -63,6 +63,8 @@ class SettingsRepository(context: Context) {
                 braveApiKey = SecretsStore.decrypt(prefs[Keys.BRAVE_KEY_ENC]),
                 exaApiKey = SecretsStore.decrypt(prefs[Keys.EXA_KEY_ENC]),
                 loopGuard = prefs[Keys.LOOP_GUARD] ?: true,
+                activeRoleId = prefs[Keys.ACTIVE_ROLE_ID] ?: RoleCatalog.DEFAULT_ID,
+                customRoles = RoleCatalog.decodeCustom(prefs[Keys.CUSTOM_ROLES_JSON]),
             )
         }
 
@@ -120,6 +122,13 @@ class SettingsRepository(context: Context) {
 
     suspend fun setLoopGuard(value: Boolean) = store.edit { it[Keys.LOOP_GUARD] = value }
 
+    suspend fun setActiveRoleId(value: String) = store.edit { it[Keys.ACTIVE_ROLE_ID] = value }
+
+    suspend fun setCustomRoles(roles: List<ChatRole>) = store.edit { prefs ->
+        val encoded = RoleCatalog.encodeCustom(roles)
+        if (encoded == null) prefs.remove(Keys.CUSTOM_ROLES_JSON) else prefs[Keys.CUSTOM_ROLES_JSON] = encoded
+    }
+
     suspend fun setWebFetchPages(value: Boolean) = store.edit { it[Keys.WEB_FETCH_PAGES] = value }
 
     suspend fun setTavilyApiKey(value: String) = store.edit { prefs ->
@@ -176,5 +185,7 @@ class SettingsRepository(context: Context) {
         val BRAVE_KEY_ENC = stringPreferencesKey("brave_key_enc")
         val EXA_KEY_ENC = stringPreferencesKey("exa_key_enc")
         val LOOP_GUARD = booleanPreferencesKey("loop_guard")
+        val ACTIVE_ROLE_ID = stringPreferencesKey("active_role_id")
+        val CUSTOM_ROLES_JSON = stringPreferencesKey("custom_roles_json")
     }
 }

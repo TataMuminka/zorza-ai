@@ -39,6 +39,7 @@ import pl.tatamuminka.zorza.engine.EngineController
 import pl.tatamuminka.zorza.engine.GenerationParams
 import pl.tatamuminka.zorza.engine.ModelStatus
 import pl.tatamuminka.zorza.settings.AppSettings
+import pl.tatamuminka.zorza.settings.RoleCatalog
 
 private const val STREAM_FLUSH_NANOS = 50_000_000L
 private const val DB_SAVE_NANOS = 700_000_000L
@@ -310,13 +311,13 @@ class ChatSession(
         DiagLog.add("history compression done: upTo=$upTo, summaryChars=${summary.length}")
     }
 
-    private suspend fun resolveSystemPrompt(convId: Long?, wasTemporary: Boolean): String =
-        if (wasTemporary) {
-            settings.defaultSystemPrompt.trim()
-        } else {
+    private suspend fun resolveSystemPrompt(convId: Long?, wasTemporary: Boolean): String {
+        if (!wasTemporary) {
             val own = convId?.let { chatRepository.getConversation(it)?.systemPrompt }.orEmpty().trim()
-            own.ifBlank { settings.defaultSystemPrompt.trim() }
+            if (own.isNotBlank()) return own
         }
+        return RoleCatalog.activePrompt(settings)
+    }
 
     private suspend fun persistAssistant(conversationId: Long, rowId: Long?, assistant: UiMessage.Assistant) {
         val think = assistant.thinkSecs.takeIf { it > 0f }
