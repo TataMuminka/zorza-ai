@@ -53,6 +53,7 @@ class SettingsRepository(context: Context) {
                 quantizedKv = prefs[Keys.KV_QUANTIZED] ?: true,
                 autoCompress = prefs[Keys.AUTO_COMPRESS] ?: true,
                 webSearchEnabled = prefs[Keys.WEB_SEARCH_ENABLED] ?: true,
+                webSearchDefaultOn = prefs[Keys.WEB_SEARCH_DEFAULT_ON] ?: true,
                 webSearchProvider = prefs[Keys.WEB_SEARCH_PROVIDER] ?: "duckduckgo",
                 searxngUrl = prefs[Keys.SEARXNG_URL] ?: "",
                 webSearchMaxResults = (prefs[Keys.WEB_SEARCH_MAX_RESULTS] ?: 4).coerceIn(1, 8),
@@ -103,6 +104,8 @@ class SettingsRepository(context: Context) {
     suspend fun setAutoCompress(value: Boolean) = store.edit { it[Keys.AUTO_COMPRESS] = value }
 
     suspend fun setWebSearchEnabled(value: Boolean) = store.edit { it[Keys.WEB_SEARCH_ENABLED] = value }
+
+    suspend fun setWebSearchDefaultOn(value: Boolean) = store.edit { it[Keys.WEB_SEARCH_DEFAULT_ON] = value }
 
     suspend fun setWebSearchProvider(value: String) = store.edit { it[Keys.WEB_SEARCH_PROVIDER] = value }
 
@@ -158,6 +161,7 @@ class SettingsRepository(context: Context) {
         val KV_QUANTIZED = booleanPreferencesKey("kv_quantized")
         val AUTO_COMPRESS = booleanPreferencesKey("auto_compress")
         val WEB_SEARCH_ENABLED = booleanPreferencesKey("web_search_enabled")
+        val WEB_SEARCH_DEFAULT_ON = booleanPreferencesKey("web_search_default_on")
         val WEB_SEARCH_PROVIDER = stringPreferencesKey("web_search_provider")
         val SEARXNG_URL = stringPreferencesKey("searxng_url")
         val WEB_SEARCH_MAX_RESULTS = intPreferencesKey("web_search_max_results")

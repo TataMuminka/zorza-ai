@@ -203,4 +203,8 @@
     <string name="loop_guard_title">Ochrona przed zapętleniem</string>
     <string name="loop_guard_sub">Zatrzymuje odpowiedź, gdy model zaczyna w kółko powtarzać te same słowa lub zdania</string>
     <string name="loop_stopped">Zatrzymano: wykryto zapętlanie odpowiedzi</string>
+    <string name="web_default_on">Domyślnie włączone w rozmowie</string>
+    <string name="web_default_on_sub">Każda wiadomość najpierw przeszukuje internet; można wyłączyć chipem „Sieć” w polu wiadomości</string>
+    <string name="web_chip_label">Sieć</string>
+    <string name="web_active_banner">Wyszukiwanie w internecie włączone — odpowiedzi korzystają z sieci</string>
 </resources>

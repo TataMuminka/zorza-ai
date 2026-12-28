@@ -138,6 +138,7 @@ fun SettingsScreen(
     onBraveApiKey: (String) -> Unit,
     onExaApiKey: (String) -> Unit,
     onLoopGuard: (Boolean) -> Unit,
+    onWebSearchDefaultOn: (Boolean) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val networkEnabled = LocalContext.current.resources.getBoolean(R.bool.network_enabled)
@@ -230,6 +231,7 @@ fun SettingsScreen(
                     WebSearchContent(
                         settings = settings,
                         onWebSearchEnabled = onWebSearchEnabled,
+                        onWebSearchDefaultOn = onWebSearchDefaultOn,
                         onWebSearchProvider = onWebSearchProvider,
                         onSearxngUrl = onSearxngUrl,
                         onWebSearchMaxResults = onWebSearchMaxResults,
@@ -1074,6 +1076,7 @@ private fun ChatSettingsContent(
 private fun WebSearchContent(
     settings: AppSettings,
     onWebSearchEnabled: (Boolean) -> Unit,
+    onWebSearchDefaultOn: (Boolean) -> Unit,
     onWebSearchProvider: (String) -> Unit,
     onSearxngUrl: (String) -> Unit,
     onWebSearchMaxResults: (Int) -> Unit,
@@ -1106,6 +1109,25 @@ private fun WebSearchContent(
         Switch(checked = settings.webSearchEnabled, onCheckedChange = onWebSearchEnabled)
     }
     if (settings.webSearchEnabled) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.web_default_on),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.web_default_on_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = settings.webSearchDefaultOn, onCheckedChange = onWebSearchDefaultOn)
+        }
         Text(
             text = stringResource(R.string.web_provider),
             style = MaterialTheme.typography.titleSmall,

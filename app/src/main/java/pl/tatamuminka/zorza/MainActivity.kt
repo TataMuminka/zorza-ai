@@ -128,6 +128,9 @@ class MainActivity : ComponentActivity() {
                                 settings = settings,
                                 modelStatus = modelStatus,
                                 onOpenSettings = { screenName = Screen.SETTINGS.name },
+                                onToggleWebSearch = {
+                                    scope.launch { repository.setWebSearchDefaultOn(!settings.webSearchDefaultOn) }
+                                },
                             )
 
                             Screen.SETTINGS -> SettingsScreen(
@@ -173,6 +176,7 @@ class MainActivity : ComponentActivity() {
                                 onKvQuantized = { value -> scope.launch { repository.setKvQuantized(value) } },
                                 onAutoCompress = { value -> scope.launch { repository.setAutoCompress(value) } },
                                 onWebSearchEnabled = { value -> scope.launch { repository.setWebSearchEnabled(value) } },
+                                onWebSearchDefaultOn = { value -> scope.launch { repository.setWebSearchDefaultOn(value) } },
                                 onWebSearchProvider = { value -> scope.launch { repository.setWebSearchProvider(value) } },
                                 onSearxngUrl = { value -> scope.launch { repository.setSearxngUrl(value) } },
                                 onWebSearchMaxResults = { value -> scope.launch { repository.setWebSearchMaxResults(value) } },

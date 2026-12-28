@@ -206,4 +206,8 @@
     <string name="loop_guard_title">Repetition loop guard</string>
     <string name="loop_guard_sub">Stops the answer when the model starts repeating the same words or sentences in a loop</string>
     <string name="loop_stopped">Stopped: repeating answer loop detected</string>
+    <string name="web_default_on">On by default in chat</string>
+    <string name="web_default_on_sub">Every message searches the web first; switch it off with the Web chip in the message box</string>
+    <string name="web_chip_label">Web</string>
+    <string name="web_active_banner">Web search is on — answers use the internet</string>
 </resources>

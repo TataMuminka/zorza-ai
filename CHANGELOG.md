@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.28 — 2026-12-28
+
+- Wyszukiwanie w internecie domyślnie i trwale włączone: stan zapisany w ustawieniach (nie resetuje się po restarcie), a w czacie jest wyraźnie widoczny — chip „Sieć” w polu wiadomości (podświetlony, gdy aktywne) oraz linia „Wyszukiwanie w internecie włączone — odpowiedzi korzystają z sieci” nad polem wiadomości.
+- Przełącznik w Ustawieniach → Sieć i wyszukiwanie: „Domyślne włączone w rozmowie” (domyślnie tak); ten sam stan przełącza chip „Sieć” w czacie.
+- Wariant offline nadal bez przycisku i bez sieci.
+- Wersja 1.28, versionCode 38.
+
 ## 1.27 — 2026-12-28
 
 - Ochrona przed zapętleniem odpowiedzi (Ustawienia → Generowanie, domyślnie włączona): detektor powtarzania ogona tekstu (powtórzone słowo, zdanie, akapit, wiersz, zalew jednego znaku) zatrzymuje generowanie i pokazuje pod odpowiedzią „Zatrzymano: wykryto zapętlanie odpowiedzi”; odpowiedź częściowa zostaje zapisana.

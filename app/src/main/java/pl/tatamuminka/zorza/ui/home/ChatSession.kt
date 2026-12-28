@@ -104,9 +104,6 @@ class ChatSession(
     var currentConversation by mutableStateOf<ConversationEntity?>(null)
     var temporary by mutableStateOf(false)
 
-    /** When true, the next answer searches the web first (needs the full flavour). */
-    var useWeb by mutableStateOf(false)
-
     /** Files waiting to be sent with the next user message. */
     val pendingAttachments = mutableStateListOf<Attachment>()
 
@@ -156,9 +153,8 @@ class ChatSession(
     }
 
     private suspend fun searchWeb(query: String): List<WebSource> {
-        if (!useWeb) return emptyList()
         val s = settings
-        if (!s.webSearchEnabled) return emptyList()
+        if (!s.webSearchEnabled || !s.webSearchDefaultOn) return emptyList()
         if (query.isBlank()) return emptyList()
         if (!appContext.resources.getBoolean(R.bool.network_enabled)) return emptyList()
         val provider = SearchProvider.fromKey(s.webSearchProvider)

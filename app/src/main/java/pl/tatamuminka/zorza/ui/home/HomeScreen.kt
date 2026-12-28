@@ -128,6 +128,7 @@ fun HomeScreen(
     settings: AppSettings,
     modelStatus: ModelStatus,
     onOpenSettings: () -> Unit,
+    onToggleWebSearch: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -344,6 +345,26 @@ fun HomeScreen(
                     ModelChipRow(modelStatus = modelStatus, onClick = { showModelPicker = true })
                 }
                 val webAvailable = context.resources.getBoolean(R.bool.network_enabled) && settings.webSearchEnabled
+                val webActive = webAvailable && settings.webSearchDefaultOn
+                if (webActive) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.web_active_banner),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.primary,
+                        )
+                    }
+                }
                 Composer(
                     input = session.input,
                     onInput = { session.input = it },
@@ -354,8 +375,8 @@ fun HomeScreen(
                     settings = settings,
                     time = time,
                     webAvailable = webAvailable,
-                    webActive = session.useWeb && webAvailable,
-                    onToggleWeb = { session.useWeb = !session.useWeb },
+                    webActive = webActive,
+                    onToggleWeb = onToggleWebSearch,
                     pendingAttachments = session.pendingAttachments,
                     onAttach = {
                         attachLauncher.launch(arrayOf("text/*", "application/pdf", "application/json", "application/xml", "*/*"))
@@ -1128,17 +1149,33 @@ private fun Composer(
                 },
             )
             if (webAvailable) {
-                IconButton(
-                    onClick = onToggleWeb,
-                    modifier = Modifier
-                        .size(34.dp)
+                Row(
+                    Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (webActive) scheme.primary.copy(alpha = 0.18f) else Color.Transparent),
+                        .background(if (webActive) scheme.primary.copy(alpha = 0.2f) else Color.Transparent)
+                        .clickable(onClick = onToggleWeb)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .semantics {
+                            contentDescription = if (webActive) {
+                                "Wyszukiwanie w sieci włączone"
+                            } else {
+                                "Wyszukiwanie w sieci wyłączone"
+                            }
+                            role = Role.Button
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(
                         Icons.Default.Search,
-                        contentDescription = stringResource(if (webActive) R.string.web_toggle_on else R.string.web_toggle_off),
+                        contentDescription = null,
                         tint = if (webActive) scheme.primary else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.web_chip_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (webActive) scheme.primary else scheme.onSurfaceVariant,
                     )
                 }
             }

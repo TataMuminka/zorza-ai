@@ -39,6 +39,8 @@ data class AppSettings(
     val quantizedKv: Boolean = true,
     val autoCompress: Boolean = true,
     val webSearchEnabled: Boolean = true,
+    /** When true every message searches the web first (persisted; toggled by the Web chip in chat). */
+    val webSearchDefaultOn: Boolean = true,
     val webSearchProvider: String = "duckduckgo",
     val searxngUrl: String = "",
     val webSearchMaxResults: Int = 4,
