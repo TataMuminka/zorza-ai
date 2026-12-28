@@ -131,6 +131,12 @@ class MainActivity : ComponentActivity() {
                                 onToggleWebSearch = {
                                     scope.launch { repository.setWebSearchDefaultOn(!settings.webSearchDefaultOn) }
                                 },
+                                onWebSearchEnabledChange = { value ->
+                                    scope.launch { repository.setWebSearchEnabled(value) }
+                                },
+                                onWebSearchProviderChange = { value ->
+                                    scope.launch { repository.setWebSearchProvider(value) }
+                                },
                             )
 
                             Screen.SETTINGS -> SettingsScreen(

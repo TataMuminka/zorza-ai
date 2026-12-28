@@ -55,13 +55,17 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -111,6 +115,7 @@ import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.ConversationEntity
 import pl.tatamuminka.zorza.data.InstalledModel
 import pl.tatamuminka.zorza.data.ModelManagerHolder
+import pl.tatamuminka.zorza.data.SearchProvider
 import pl.tatamuminka.zorza.data.WebSource
 import pl.tatamuminka.zorza.engine.ModelStatus
 import pl.tatamuminka.zorza.settings.AppSettings
@@ -122,6 +127,7 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.sin
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     session: ChatSession,
@@ -129,6 +135,8 @@ fun HomeScreen(
     modelStatus: ModelStatus,
     onOpenSettings: () -> Unit,
     onToggleWebSearch: () -> Unit = {},
+    onWebSearchEnabledChange: (Boolean) -> Unit = {},
+    onWebSearchProviderChange: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -166,6 +174,7 @@ fun HomeScreen(
     var deleteTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     var editTarget by remember { mutableStateOf<UiMessage.User?>(null) }
     var exportTargetId by remember { mutableStateOf<Long?>(null) }
+    var showWebMenu by remember { mutableStateOf(false) }
 
     SideEffect {
         session.settings = settings
@@ -346,25 +355,6 @@ fun HomeScreen(
                 }
                 val webAvailable = context.resources.getBoolean(R.bool.network_enabled) && settings.webSearchEnabled
                 val webActive = webAvailable && settings.webSearchDefaultOn
-                if (webActive) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = null,
-                            tint = scheme.primary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.web_active_banner),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.primary,
-                        )
-                    }
-                }
                 Composer(
                     input = session.input,
                     onInput = { session.input = it },
@@ -376,7 +366,7 @@ fun HomeScreen(
                     time = time,
                     webAvailable = webAvailable,
                     webActive = webActive,
-                    onToggleWeb = onToggleWebSearch,
+                    onWebMenu = { showWebMenu = true },
                     pendingAttachments = session.pendingAttachments,
                     onAttach = {
                         attachLauncher.launch(arrayOf("text/*", "application/pdf", "application/json", "application/xml", "*/*"))
@@ -384,6 +374,21 @@ fun HomeScreen(
                     onRemoveAttachment = { attachment -> session.pendingAttachments.remove(attachment) },
                 )
             }
+        }
+    }
+
+    if (showWebMenu) {
+        ModalBottomSheet(onDismissRequest = { showWebMenu = false }) {
+            WebToolSheet(
+                settings = settings,
+                onEnabledChange = onWebSearchEnabledChange,
+                onAlwaysOnChange = { onToggleWebSearch() },
+                onProviderChange = onWebSearchProviderChange,
+                onOpenSettings = {
+                    showWebMenu = false
+                    onOpenSettings()
+                },
+            )
         }
     }
 
@@ -1058,7 +1063,7 @@ private fun Composer(
     time: State<Float>,
     webAvailable: Boolean,
     webActive: Boolean,
-    onToggleWeb: () -> Unit,
+    onWebMenu: () -> Unit,
     pendingAttachments: List<Attachment>,
     onAttach: () -> Unit,
     onRemoveAttachment: (Attachment) -> Unit,
@@ -1066,6 +1071,7 @@ private fun Composer(
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(28.dp)
     val sendLabel = stringResource(if (streaming) R.string.stop else R.string.send)
+    val webDescription = stringResource(if (webActive) R.string.web_toggle_on else R.string.web_toggle_off)
 
     Box(
         Modifier
@@ -1088,7 +1094,7 @@ private fun Composer(
                         cornerRadius = CornerRadius(28.dp.toPx()),
                     )
                 }
-                .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
         ) {
             if (pendingAttachments.isNotEmpty()) {
                 FlowRow(
@@ -1123,19 +1129,15 @@ private fun Composer(
                     }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
             BasicTextField(
                 value = input,
                 onValueChange = onInput,
-                modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
-                maxLines = 4,
+                maxLines = 5,
                 cursorBrush = SolidColor(scheme.primary),
                 decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                         if (input.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.input_placeholder),
@@ -1148,77 +1150,205 @@ private fun Composer(
                     }
                 },
             )
-            if (webAvailable) {
-                Row(
+            Spacer(Modifier.height(2.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (webAvailable) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (webActive) scheme.primary.copy(alpha = 0.18f) else Color.Transparent)
+                            .clickable(onClick = onWebMenu)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .semantics {
+                                contentDescription = webDescription
+                                role = Role.Button
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null,
+                            tint = if (webActive) scheme.primary else scheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.web_chip_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (webActive) scheme.primary else scheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+                IconButton(onClick = onAttach, enabled = !streaming, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = stringResource(R.string.attach),
+                        tint = scheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                val corner by animateDpAsState(
+                    targetValue = if (streaming) 10.dp else 19.dp,
+                    animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
+                    label = "sendCorner",
+                )
+                val sendAlpha = if (streaming || sendEnabled) 1f else 0.4f
+                Box(
                     Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (webActive) scheme.primary.copy(alpha = 0.2f) else Color.Transparent)
-                        .clickable(onClick = onToggleWeb)
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .size(38.dp)
+                        .alpha(sendAlpha)
+                        .clip(RoundedCornerShape(corner))
+                        .background(scheme.primary)
+                        .clickable(onClick = if (streaming) onStop else onSend)
                         .semantics {
-                            contentDescription = if (webActive) {
-                                "Wyszukiwanie w sieci włączone"
-                            } else {
-                                "Wyszukiwanie w sieci wyłączone"
-                            }
+                            contentDescription = sendLabel
                             role = Role.Button
                         },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = null,
-                        tint = if (webActive) scheme.primary else scheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.web_chip_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (webActive) scheme.primary else scheme.onSurfaceVariant,
-                    )
+                    if (streaming) {
+                        Box(Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(scheme.onPrimary))
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = null,
+                            tint = scheme.onPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
-            }
-            IconButton(onClick = onAttach, enabled = !streaming, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = stringResource(R.string.attach),
-                    tint = scheme.onSurfaceVariant,
-                )
-            }
-            val corner by animateDpAsState(
-                targetValue = if (streaming) 10.dp else 19.dp,
-                animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
-                label = "sendCorner",
-            )
-            val sendAlpha = if (streaming || sendEnabled) 1f else 0.4f
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .alpha(sendAlpha)
-                    .clip(RoundedCornerShape(corner))
-                    .background(scheme.primary)
-                    .clickable(onClick = if (streaming) onStop else onSend)
-                    .semantics {
-                        contentDescription = sendLabel
-                        role = Role.Button
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (streaming) {
-                    Box(Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(scheme.onPrimary))
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = null,
-                        tint = scheme.onPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WebToolSheet(
+    settings: AppSettings,
+    onEnabledChange: (Boolean) -> Unit,
+    onAlwaysOnChange: (Boolean) -> Unit,
+    onProviderChange: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.tools_title),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Search, contentDescription = null, tint = scheme.primary)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(
+                    text = stringResource(R.string.web_search_enabled),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = scheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.web_search_enabled_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = settings.webSearchEnabled, onCheckedChange = onEnabledChange)
+        }
+        if (settings.webSearchEnabled) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(start = 36.dp)) {
+                    Text(
+                        text = stringResource(R.string.web_default_on),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = scheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.web_default_on_sub),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = settings.webSearchDefaultOn, onCheckedChange = onAlwaysOnChange)
+            }
+            Text(
+                text = stringResource(R.string.web_provider),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            SearchProvider.entries.forEach { provider ->
+                val selected = settings.webSearchProvider == provider.key
+                val missingKey = provider.needsApiKey && when (provider) {
+                    SearchProvider.TAVILY -> settings.tavilyApiKey.isBlank()
+                    SearchProvider.BRAVE -> settings.braveApiKey.isBlank()
+                    SearchProvider.EXA -> settings.exaApiKey.isBlank()
+                    else -> false
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onProviderChange(provider.key) }
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(providerLabelFor(provider)),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = scheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (missingKey) {
+                        Text(
+                            text = stringResource(R.string.web_sheet_no_key),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.error,
+                            modifier = Modifier.padding(end = 10.dp),
+                        )
+                    }
+                    if (selected) {
+                        Icon(Icons.Default.Check, contentDescription = null, tint = scheme.primary)
+                    }
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenSettings)
+                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Default.Settings, contentDescription = null, tint = scheme.onSurfaceVariant)
+                Text(
+                    text = stringResource(R.string.web_settings_button),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+private fun providerLabelFor(provider: SearchProvider): Int = when (provider) {
+    SearchProvider.DUCKDUCKGO -> R.string.provider_duckduckgo
+    SearchProvider.SEARXNG -> R.string.provider_searxng
+    SearchProvider.TAVILY -> R.string.provider_tavily
+    SearchProvider.BRAVE -> R.string.provider_brave
+    SearchProvider.EXA -> R.string.provider_exa
 }
 
 /** True when the list is scrolled to (or within [thresholdPx] of) the bottom. */

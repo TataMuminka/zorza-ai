@@ -210,4 +210,7 @@
     <string name="web_default_on_sub">Every message searches the web first; switch it off with the Web chip in the message box</string>
     <string name="web_chip_label">Web</string>
     <string name="web_active_banner">Web search is on — answers use the internet</string>
+    <string name="tools_title">Web search</string>
+    <string name="web_settings_button">Search settings</string>
+    <string name="web_sheet_no_key">No API key</string>
 </resources>

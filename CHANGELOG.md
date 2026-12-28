@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.29 — 2026-12-28
+
+- Kompozer w stylu Kelivo: pole tekstowe na górze, pod nim osobny pasek narzędzi (chip „Sieć”, „+”, po prawej przycisk wysyłania) — miejsce na kolejne narzędzia w przyszłości.
+- Chip „Sieć” otwiera wysuwane menu (bottom sheet) „Wyszukiwanie w internecie”: włącznik główny, przełącznik „Domyślnie włączone w rozmowie” (cały czas aktywne / wyłączone), lista dostawców z zaznaczeniem i ostrzeżeniem „Brak klucza API”, skrót „Ustawienia wyszukiwania” do pełnych ustawień.
+- Usunięto linijkę-baner nad polem (stan pokazuje podświetlony chip „Sieć”).
+- Wersja 1.29, versionCode 39.
+
 ## 1.28 — 2026-12-28
 
 - Wyszukiwanie w internecie domyślnie i trwale włączone: stan zapisany w ustawieniach (nie resetuje się po restarcie), a w czacie jest wyraźnie widoczny — chip „Sieć” w polu wiadomości (podświetlony, gdy aktywne) oraz linia „Wyszukiwanie w internecie włączone — odpowiedzi korzystają z sieci” nad polem wiadomości.

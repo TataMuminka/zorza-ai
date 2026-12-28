@@ -207,4 +207,7 @@
     <string name="web_default_on_sub">Każda wiadomość najpierw przeszukuje internet; można wyłączyć chipem „Sieć” w polu wiadomości</string>
     <string name="web_chip_label">Sieć</string>
     <string name="web_active_banner">Wyszukiwanie w internecie włączone — odpowiedzi korzystają z sieci</string>
+    <string name="tools_title">Wyszukiwanie w internecie</string>
+    <string name="web_settings_button">Ustawienia wyszukiwania</string>
+    <string name="web_sheet_no_key">Brak klucza API</string>
 </resources>
