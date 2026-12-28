@@ -27,6 +27,7 @@ import pl.tatamuminka.zorza.data.ChatRepository
 import pl.tatamuminka.zorza.data.ConversationEntity
 import pl.tatamuminka.zorza.data.DiagLog
 import pl.tatamuminka.zorza.data.HistoryCompaction
+import pl.tatamuminka.zorza.data.LoopGuard
 import pl.tatamuminka.zorza.data.MessageEntity
 import pl.tatamuminka.zorza.data.SearchProvider
 import pl.tatamuminka.zorza.data.ThinkParser
@@ -62,6 +63,7 @@ sealed interface UiMessage {
         var error by mutableStateOf<String?>(null)
         var truncated by mutableStateOf(false)
         var sources: List<WebSource> by mutableStateOf(emptyList())
+        var loopStopped by mutableStateOf(false)
         var dbMessageId: Long? = null
     }
 }
@@ -607,6 +609,8 @@ class ChatSession(
         compressJob?.join()
         DiagLog.add("generation start: promptChars=${prompt.length}, maxTokens=${settingsSnapshot.maxTokens}, gpuActive=${controller.gpuActive}")
         var compressAfter: Long? = null
+        // Bring the newly started answer into view before it grows.
+        followRequests.tryEmit(Unit)
         try {
             controller.engine.generate(
                 prompt,
@@ -633,6 +637,13 @@ class ChatSession(
                 }
                 val follow = isAtBottomProvider()
                 pending.append(piece)
+                if (settingsSnapshot.loopGuard) {
+                    val tail = LoopGuard.combineTail(raw, pending)
+                    if (LoopGuard.checkTail(tail)) {
+                        DiagLog.add("loop guard: repetition detected, stopping generation")
+                        throw LoopGuard.RepetitionLoopException()
+                    }
+                }
                 // UI refresh at most ~20 times per second: parsing markdown and
                 // relayout on every single token is too heavy for a phone.
                 val now = System.nanoTime()
@@ -661,6 +672,15 @@ class ChatSession(
             if (!wasTemporary && convId != null) {
                 withContext(NonCancellable) { persistAssistant(convId, rowId, assistant) }
                 compressAfter = convId
+            }
+        } catch (loop: LoopGuard.RepetitionLoopException) {
+            flushAndFollow(true)
+            assistant.loopStopped = true
+            assistant.phase = AssistantPhase.Done
+            DiagLog.add("generation stopped by loop guard: answerChars=${assistant.text.length}")
+            contextUse = refreshContextUsage()
+            if (!wasTemporary && convId != null) {
+                withContext(NonCancellable) { persistAssistant(convId, rowId, assistant) }
             }
         } catch (cancelled: CancellationException) {
             assistant.phase = AssistantPhase.Done

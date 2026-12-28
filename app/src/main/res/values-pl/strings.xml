@@ -200,4 +200,7 @@
     <string name="web_test_ok">Połączenie działa — wyniki: %1$d</string>
     <string name="web_test_empty">Połączenie działa, ale nie zwróciło wyników</string>
     <string name="web_test_fail">Błąd połączenia: %1$s</string>
+    <string name="loop_guard_title">Ochrona przed zapętleniem</string>
+    <string name="loop_guard_sub">Zatrzymuje odpowiedź, gdy model zaczyna w kółko powtarzać te same słowa lub zdania</string>
+    <string name="loop_stopped">Zatrzymano: wykryto zapętlanie odpowiedzi</string>
 </resources>

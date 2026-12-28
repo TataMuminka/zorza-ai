@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.27 — 2026-12-28
+
+- Ochrona przed zapętleniem odpowiedzi (Ustawienia → Generowanie, domyślnie włączona): detektor powtarzania ogona tekstu (powtórzone słowo, zdanie, akapit, wiersz, zalew jednego znaku) zatrzymuje generowanie i pokazuje pod odpowiedzią „Zatrzymano: wykryto zapętlanie odpowiedzi”; odpowiedź częściowa zostaje zapisana.
+- Naprawa automatycznego przewijania za rosnącą odpowiedzią: nowa odpowiedź jest od razu wciągana w widok, kolektor przewijania czeka na dwie klatki układu (dogania wzrost tekstu także w trakcie animacji), a próg „na dole” zwiększono do 480 px, żeby opóźnienie przewijania nie wyłączało podążania.
+- Testy: 61 JVM (5 nowych dla detektora pętli).
+- Wersja 1.27, versionCode 37.
+
 ## 1.26 — 2026-12-28
 
 - Ustawienia → Sieć i wyszukiwanie: przycisk „Testuj połączenie” — natychmiast zapisuje wybranego dostawcę, adres SearXNG / klucz API i wykonuje próbne zapytanie; pokazuje liczbę wyników albo komunikat błędu (np. błędny klucz Tavily, brak sieci).

@@ -203,4 +203,7 @@
     <string name="web_test_ok">Connection works — results: %1$d</string>
     <string name="web_test_empty">Connection works but returned no results</string>
     <string name="web_test_fail">Connection error: %1$s</string>
+    <string name="loop_guard_title">Repetition loop guard</string>
+    <string name="loop_guard_sub">Stops the answer when the model starts repeating the same words or sentences in a loop</string>
+    <string name="loop_stopped">Stopped: repeating answer loop detected</string>
 </resources>

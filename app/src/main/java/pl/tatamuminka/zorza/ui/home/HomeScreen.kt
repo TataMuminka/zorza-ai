@@ -174,7 +174,11 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) {
         session.followRequests.collect {
-            withFrameNanos { } // let the new text be laid out first
+            // Two frames: the first one lays out the new text, the second catches
+            // growth that happened while our own scroll animation was running.
+            withFrameNanos { }
+            listState.followBottom(session.messages.lastIndex)
+            withFrameNanos { }
             listState.followBottom(session.messages.lastIndex)
         }
     }
@@ -784,6 +788,13 @@ private fun AssistantBlock(
                 color = scheme.onSurfaceVariant,
             )
         }
+        if (msg.loopStopped) {
+            Text(
+                text = stringResource(R.string.loop_stopped),
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant,
+            )
+        }
         if (msg.sources.isNotEmpty()) {
             SourceList(msg.sources)
         }
@@ -1174,7 +1185,7 @@ private fun Composer(
 }
 
 /** True when the list is scrolled to (or within [thresholdPx] of) the bottom. */
-private fun LazyListState.isAtBottom(thresholdPx: Float = 64f): Boolean {
+private fun LazyListState.isAtBottom(thresholdPx: Float = 480f): Boolean {
     val info = layoutInfo
     if (info.totalItemsCount == 0) return true
     val last = info.visibleItemsInfo.lastOrNull() ?: return true

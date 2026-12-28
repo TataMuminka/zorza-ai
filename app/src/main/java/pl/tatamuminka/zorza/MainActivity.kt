@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
                                 onTavilyApiKey = { value -> scope.launch { repository.setTavilyApiKey(value) } },
                                 onBraveApiKey = { value -> scope.launch { repository.setBraveApiKey(value) } },
                                 onExaApiKey = { value -> scope.launch { repository.setExaApiKey(value) } },
+                                onLoopGuard = { value -> scope.launch { repository.setLoopGuard(value) } },
                             )
 
                             Screen.MODELS -> ModelManagerScreen(

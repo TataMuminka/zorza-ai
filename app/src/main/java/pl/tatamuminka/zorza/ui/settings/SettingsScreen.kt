@@ -137,6 +137,7 @@ fun SettingsScreen(
     onTavilyApiKey: (String) -> Unit,
     onBraveApiKey: (String) -> Unit,
     onExaApiKey: (String) -> Unit,
+    onLoopGuard: (Boolean) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val networkEnabled = LocalContext.current.resources.getBoolean(R.bool.network_enabled)
@@ -221,6 +222,7 @@ fun SettingsScreen(
                     onThreads = onThreads,
                     onKvQuantized = onKvQuantized,
                     onAutoCompress = onAutoCompress,
+                    onLoopGuard = onLoopGuard,
                 )
             }
             if (networkEnabled) {
@@ -676,6 +678,7 @@ private fun GenerationContent(
     onThreads: (Int) -> Unit,
     onKvQuantized: (Boolean) -> Unit,
     onAutoCompress: (Boolean) -> Unit,
+    onLoopGuard: (Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var localContext by remember(settings.contextSize) { mutableStateOf(settings.contextSize.toFloat()) }
@@ -821,6 +824,17 @@ private fun GenerationContent(
             )
         }
         Switch(checked = settings.autoCompress, onCheckedChange = onAutoCompress)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.loop_guard_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(R.string.loop_guard_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = settings.loopGuard, onCheckedChange = onLoopGuard)
     }
     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
     val gpuBlocked = remember { runCatching { pl.tatamuminka.zorza.engine.LlamaEngine.isGpuBlocked() }.getOrDefault(false) }

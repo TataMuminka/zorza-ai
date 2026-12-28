@@ -47,4 +47,6 @@ data class AppSettings(
     val tavilyApiKey: String = "",
     val braveApiKey: String = "",
     val exaApiKey: String = "",
+    /** Stops generations that fall into a repetition loop. */
+    val loopGuard: Boolean = true,
 )

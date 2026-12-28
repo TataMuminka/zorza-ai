@@ -60,6 +60,7 @@ class SettingsRepository(context: Context) {
                 tavilyApiKey = SecretsStore.decrypt(prefs[Keys.TAVILY_KEY_ENC]),
                 braveApiKey = SecretsStore.decrypt(prefs[Keys.BRAVE_KEY_ENC]),
                 exaApiKey = SecretsStore.decrypt(prefs[Keys.EXA_KEY_ENC]),
+                loopGuard = prefs[Keys.LOOP_GUARD] ?: true,
             )
         }
 
@@ -108,6 +109,8 @@ class SettingsRepository(context: Context) {
     suspend fun setSearxngUrl(value: String) = store.edit { it[Keys.SEARXNG_URL] = value.trim() }
 
     suspend fun setWebSearchMaxResults(value: Int) = store.edit { it[Keys.WEB_SEARCH_MAX_RESULTS] = value.coerceIn(1, 8) }
+
+    suspend fun setLoopGuard(value: Boolean) = store.edit { it[Keys.LOOP_GUARD] = value }
 
     suspend fun setWebFetchPages(value: Boolean) = store.edit { it[Keys.WEB_FETCH_PAGES] = value }
 
@@ -162,5 +165,6 @@ class SettingsRepository(context: Context) {
         val TAVILY_KEY_ENC = stringPreferencesKey("tavily_key_enc")
         val BRAVE_KEY_ENC = stringPreferencesKey("brave_key_enc")
         val EXA_KEY_ENC = stringPreferencesKey("exa_key_enc")
+        val LOOP_GUARD = booleanPreferencesKey("loop_guard")
     }
 }
