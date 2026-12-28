@@ -87,6 +87,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.tatamuminka.zorza.R
 import pl.tatamuminka.zorza.data.SearchProvider
+import pl.tatamuminka.zorza.data.WebSearchClient
 import pl.tatamuminka.zorza.settings.AnimationVariant
 import pl.tatamuminka.zorza.settings.AppSettings
 import pl.tatamuminka.zorza.settings.ThemeModePref
@@ -1068,6 +1069,9 @@ private fun WebSearchContent(
     onExaApiKey: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val provider = SearchProvider.fromKey(settings.webSearchProvider)
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1097,11 +1101,11 @@ private fun WebSearchContent(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SearchProvider.entries.forEach { provider ->
-                val selected = settings.webSearchProvider == provider.key
+            SearchProvider.entries.forEach { entry ->
+                val selected = settings.webSearchProvider == entry.key
                 AssistChip(
-                    onClick = { onWebSearchProvider(provider.key) },
-                    label = { Text(stringResource(providerLabel(provider))) },
+                    onClick = { onWebSearchProvider(entry.key) },
+                    label = { Text(stringResource(providerLabel(entry))) },
                     leadingIcon = if (selected) {
                         { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     } else {
@@ -1110,16 +1114,44 @@ private fun WebSearchContent(
                 )
             }
         }
-        when (SearchProvider.fromKey(settings.webSearchProvider)) {
-            SearchProvider.SEARXNG -> {
-                var localUrl by remember(settings.searxngUrl) { mutableStateOf(settings.searxngUrl) }
-                LaunchedEffect(localUrl) {
-                    delay(600)
-                    if (localUrl != settings.searxngUrl) onSearxngUrl(localUrl)
+        var urlLocal by remember(settings.searxngUrl) { mutableStateOf(settings.searxngUrl) }
+        var keyLocal by remember(provider, settings.tavilyApiKey, settings.braveApiKey, settings.exaApiKey) {
+            mutableStateOf(
+                when (provider) {
+                    SearchProvider.TAVILY -> settings.tavilyApiKey
+                    SearchProvider.BRAVE -> settings.braveApiKey
+                    SearchProvider.EXA -> settings.exaApiKey
+                    else -> ""
+                },
+            )
+        }
+        LaunchedEffect(urlLocal) {
+            delay(600)
+            if (urlLocal != settings.searxngUrl) onSearxngUrl(urlLocal)
+        }
+        LaunchedEffect(provider, keyLocal) {
+            delay(600)
+            if (!provider.needsApiKey) return@LaunchedEffect
+            val current = when (provider) {
+                SearchProvider.TAVILY -> settings.tavilyApiKey
+                SearchProvider.BRAVE -> settings.braveApiKey
+                SearchProvider.EXA -> settings.exaApiKey
+                else -> ""
+            }
+            if (keyLocal != current) {
+                when (provider) {
+                    SearchProvider.TAVILY -> onTavilyApiKey(keyLocal)
+                    SearchProvider.BRAVE -> onBraveApiKey(keyLocal)
+                    SearchProvider.EXA -> onExaApiKey(keyLocal)
+                    else -> Unit
                 }
+            }
+        }
+        when (provider) {
+            SearchProvider.SEARXNG -> {
                 OutlinedTextField(
-                    value = localUrl,
-                    onValueChange = { localUrl = it },
+                    value = urlLocal,
+                    onValueChange = { urlLocal = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     label = { Text(stringResource(R.string.searxng_url)) },
@@ -1130,11 +1162,93 @@ private fun WebSearchContent(
                     color = scheme.onSurfaceVariant,
                 )
             }
-            SearchProvider.TAVILY -> ApiKeyField(settings.tavilyApiKey, onTavilyApiKey)
-            SearchProvider.BRAVE -> ApiKeyField(settings.braveApiKey, onBraveApiKey)
-            SearchProvider.EXA -> ApiKeyField(settings.exaApiKey, onExaApiKey)
-            else -> {}
+            SearchProvider.TAVILY, SearchProvider.BRAVE, SearchProvider.EXA -> {
+                OutlinedTextField(
+                    value = keyLocal,
+                    onValueChange = { keyLocal = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.web_api_key)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                Text(
+                    text = stringResource(R.string.web_api_key_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+            else -> Unit
         }
+
+        var testing by remember { mutableStateOf(false) }
+        var testResult by remember { mutableStateOf<String?>(null) }
+        var testOk by remember { mutableStateOf<Boolean?>(null) }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                enabled = !testing,
+                onClick = {
+                    // Persist the fields immediately so the test uses exactly what is visible.
+                    if (provider == SearchProvider.SEARXNG) onSearxngUrl(urlLocal)
+                    if (provider.needsApiKey) {
+                        when (provider) {
+                            SearchProvider.TAVILY -> onTavilyApiKey(keyLocal)
+                            SearchProvider.BRAVE -> onBraveApiKey(keyLocal)
+                            SearchProvider.EXA -> onExaApiKey(keyLocal)
+                            else -> Unit
+                        }
+                    }
+                    testing = true
+                    testResult = null
+                    testOk = null
+                    scope.launch {
+                        val outcome = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val client = WebSearchClient()
+                                val found = client.search(
+                                    query = "OpenAI",
+                                    provider = provider,
+                                    searxngUrl = urlLocal,
+                                    maxResults = 1,
+                                    tavilyKey = if (provider == SearchProvider.TAVILY) keyLocal else "",
+                                    braveKey = if (provider == SearchProvider.BRAVE) keyLocal else "",
+                                    exaKey = if (provider == SearchProvider.EXA) keyLocal else "",
+                                )
+                                found.size
+                            }
+                        }
+                        testing = false
+                        testOk = outcome.isSuccess
+                        testResult = outcome.fold(
+                            onSuccess = { count ->
+                                if (count > 0) context.getString(R.string.web_test_ok, count)
+                                else context.getString(R.string.web_test_empty)
+                            },
+                            onFailure = { error ->
+                                context.getString(R.string.web_test_fail, (error.message ?: "?").take(160))
+                            },
+                        )
+                    }
+                },
+            ) {
+                Text(stringResource(if (testing) R.string.web_testing else R.string.web_test_button))
+            }
+            testResult?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when (testOk) {
+                        true -> scheme.primary
+                        false -> scheme.error
+                        null -> scheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1175,28 +1289,6 @@ private fun WebSearchContent(
             color = scheme.onSurfaceVariant,
         )
     }
-}
-
-@Composable
-private fun ApiKeyField(value: String, onValueChange: (String) -> Unit) {
-    var local by remember(value) { mutableStateOf(value) }
-    LaunchedEffect(local) {
-        delay(600)
-        if (local != value) onValueChange(local)
-    }
-    OutlinedTextField(
-        value = local,
-        onValueChange = { local = it },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        label = { Text(stringResource(R.string.web_api_key)) },
-        visualTransformation = PasswordVisualTransformation(),
-    )
-    Text(
-        text = stringResource(R.string.web_api_key_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 private fun providerLabel(provider: SearchProvider): Int = when (provider) {

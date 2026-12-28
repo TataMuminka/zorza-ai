@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.26 — 2026-12-28
+
+- Ustawienia → Sieć i wyszukiwanie: przycisk „Testuj połączenie” — natychmiast zapisuje wybranego dostawcę, adres SearXNG / klucz API i wykonuje próbne zapytanie; pokazuje liczbę wyników albo komunikat błędu (np. błędny klucz Tavily, brak sieci).
+- Wersja 1.26, versionCode 36.
+
 ## 1.25 — 2026-12-28
 
 - Etap 5 (część 1): załączniki tekstowe i PDF.

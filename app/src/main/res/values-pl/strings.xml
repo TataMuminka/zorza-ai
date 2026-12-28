@@ -195,4 +195,9 @@
     <string name="attachment_no_text">Nie udało się odczytać tekstu z pliku</string>
     <string name="attachment_unsupported">Nieobsługiwany typ pliku (obsługiwane: pliki tekstowe i PDF)</string>
     <string name="attachment_remove">Usuń załącznik</string>
+    <string name="web_test_button">Testuj połączenie</string>
+    <string name="web_testing">Testowanie…</string>
+    <string name="web_test_ok">Połączenie działa — wyniki: %1$d</string>
+    <string name="web_test_empty">Połączenie działa, ale nie zwróciło wyników</string>
+    <string name="web_test_fail">Błąd połączenia: %1$s</string>
 </resources>

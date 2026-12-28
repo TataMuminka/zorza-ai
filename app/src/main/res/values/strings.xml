@@ -198,4 +198,9 @@
     <string name="attachment_no_text">No text could be extracted from the file</string>
     <string name="attachment_unsupported">Unsupported file type (text files and PDF only)</string>
     <string name="attachment_remove">Remove attachment</string>
+    <string name="web_test_button">Test connection</string>
+    <string name="web_testing">Testing…</string>
+    <string name="web_test_ok">Connection works — results: %1$d</string>
+    <string name="web_test_empty">Connection works but returned no results</string>
+    <string name="web_test_fail">Connection error: %1$s</string>
 </resources>
